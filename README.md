@@ -53,7 +53,12 @@ has:
 
 - **The Playback Reporting plugin's record**, if you have had that plugin
   running. It holds every play with its length and the app it was on, so the
-  year comes out close to exact.
+  part of the year it covers comes out close to exact. Mind how far back it
+  goes: out of the box that plugin keeps only **three months** ("Keep data
+  for", on its own settings page). If yours was left at that, the catch-up
+  reaches back three months and the months before that are left out,
+  because once this plugin finds that record it does not also look at
+  Jellyfin's own memory.
 - **Otherwise, Jellyfin's own memory.** Jellyfin remembers only the *last*
   time each member played each thing, and whether they finished it. So for
   that part of the year: something watched three times counts once, a
@@ -327,6 +332,15 @@ Tested, on Jellyfin 12.4:
   task; filling in the past from Jellyfin's own memory, and from a Playback
   Reporting record; a member's cards and home-screen button from the
   plugin's own count; and the TV videos made from the downloaded data file.
+- **A record written by the real Playback Reporting plugin** (version 19,
+  installed on that test server from Jellyfin's own plugin list). Test
+  accounts played an episode, a movie, a music track and a play paused for a
+  minute, each as a different app. The catch-up read that plugin's record
+  and got every one right: who, what, when, how long and which kind of
+  device. A play both plugins saw was counted once, not twice. The paused
+  minute was left out, by that plugin and by this one.
+- A music play and a paused play counted by this plugin itself, on that
+  running server.
 - From earlier versions, also on a test server: installing from a repository
   address, both uploads, the TV library showing for an ordinary member, a
   member's own video playing in the web player, restarts, and the Android TV
@@ -335,15 +349,15 @@ Tested, on Jellyfin 12.4:
 
 Not tested:
 
-- **A record written by the real Playback Reporting plugin.** The test used a
-  record we wrote ourselves to that plugin's layout, taken from its source
-  code. How it stores music in particular is a best guess.
+- A Playback Reporting record that is months or years old, or one written by
+  an older version of that plugin. The real one tested was written the same
+  day, by version 19.
 - **The plugin's own counting on a Linux or Docker Jellyfin.** The test
   server ran on Windows.
 - How long the catch-up from Jellyfin's own memory takes on a big server
   with a large library. It ran in a blink on the small test one.
-- Pausing and music, on a running server (pausing is covered on the test
-  bench only).
+- The music card itself on a running server. It needs an hour of music
+  before it shows, and the test played a few minutes.
 - **Any real TV app.** The TV recap was built against how those apps ask
   Jellyfin for a video, and checked with the web player and with requests
   made the way a TV app makes them. Nobody has yet pressed play on a real
