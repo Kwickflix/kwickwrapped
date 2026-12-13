@@ -181,6 +181,16 @@ Check("plugin: starts with the TV recap switched off and no name, site or links 
     !plugin.Configuration.ShowOnTv && !plugin.Configuration.TvTell && plugin.Configuration.Brand == "" && plugin.Configuration.Site == ""
     && plugin.Configuration.Discord == "" && plugin.Configuration.Telegram == "" && plugin.Configuration.Forum == "");
 Check("plugin: lists its settings page", plugin.GetPages().Any(pg => typeof(Plugin).Assembly.GetManifestResourceStream(pg.EmbeddedResourcePath) is not null));
+{
+    // The maker's name on the settings page is a link to the Kwickflix store (asked for 2026-12-12;
+    // Jellyfin's own plugin page prints the developer's name as plain text and cannot link it).
+    using var pageStream = typeof(Plugin).Assembly.GetManifestResourceStream(plugin.GetPages().First().EmbeddedResourcePath)!;
+    var pageHtml = new StreamReader(pageStream, Encoding.UTF8).ReadToEnd();
+    var madeBy = System.Text.RegularExpressions.Regex.Match(pageHtml, "<a ([^>]*)>Kwickflix</a>");
+    Check("plugin: the settings page links the maker's name to the Kwickflix store, and opens it apart from the dashboard",
+        madeBy.Success && madeBy.Groups[1].Value.Contains("href=\"https://kwickflix.shop/\"") && madeBy.Groups[1].Value.Contains("target=\"_blank\"")
+        && madeBy.Groups[1].Value.Contains("rel=\"noopener noreferrer\""), madeBy.Value);
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = work, EnvironmentName = "Production" });
 builder.WebHost.UseUrls("http://127.0.0.1:0");
