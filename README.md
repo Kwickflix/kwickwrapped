@@ -1,3 +1,5 @@
+![KwickWrapped](plugin/art/kwickwrapped.png)
+
 # KwickWrapped
 
 A year in review for the members of your Jellyfin server. **Add the plugin
