@@ -53,24 +53,25 @@ has:
 
 - **The Playback Reporting plugin's record**, if you have had that plugin
   running. It holds every play with its length and the app it was on, so the
-  part of the year it covers comes out close to exact. Mind how far back it
-  goes: out of the box that plugin keeps only **three months** ("Keep data
-  for", on its own settings page). If yours was left at that, the catch-up
-  reaches back three months and the months before that are left out,
-  because once this plugin finds that record it does not also look at
-  Jellyfin's own memory.
-- **Otherwise, Jellyfin's own memory.** Jellyfin remembers only the *last*
-  time each member played each thing, and whether they finished it. So for
-  that part of the year: something watched three times counts once, a
-  finished movie counts for its whole length, the "Where You Watch" card
-  only covers plays made since the install, and something ticked "played" by
-  hand counts as watched. (A whole season ticked off in one go counts as one
-  episode, not the whole season.)
+  part of the year it covers comes out close to exact. Out of the box that
+  plugin keeps only **three months** ("Keep data for", on its own settings
+  page), so its record usually starts part-way through the year.
+- **Jellyfin's own memory**, for the months that record does not reach back
+  to, or for the whole of that earlier part if you have no such record.
+  Jellyfin remembers only the *last* time each member played each thing, and
+  whether they finished it. So for those months: something watched three
+  times counts once, a finished movie counts for its whole length, the
+  "Where You Watch" card does not cover them, and something ticked "played"
+  by hand counts as watched. (A whole season ticked off in one go counts as
+  one episode, not the whole season.)
 
-Either way the cards are honest about what the server knows, and next year
-is exact from the first of January. **Look At The Past Again** on the
-plugin's page re-reads that earlier part, which is worth pressing if you add
-Playback Reporting's record later.
+The plugin's page says which of the two it used, how far back the record
+goes and how many plays came from each. Either way the cards are honest
+about what the server knows, and next year is exact from the first of
+January. **Look At The Past Again** on the plugin's page re-reads that
+earlier part. Press it once if you are updating from 1.2.0.0, which used the
+Playback Reporting record alone and left the months before it out, or if you
+add Playback Reporting's record later.
 
 Good to know:
 
@@ -318,7 +319,7 @@ one from some other record.
 
 Tested, on Jellyfin 12.4:
 
-- The plugin's own checks (`python tool/test_plugin.py --sample`, 178 of
+- The plugin's own checks (`python tool/test_plugin.py --sample`, 189 of
   them).
 - **The plugin's sums against the tool's.** The same plays were handed to
   both, and every account's year had to come out identical: on the made-up
@@ -339,6 +340,13 @@ Tested, on Jellyfin 12.4:
   and got every one right: who, what, when, how long and which kind of
   device. A play both plugins saw was counted once, not twice. The paused
   minute was left out, by that plugin and by this one.
+- **That record joined with Jellyfin's own memory** (1.2.1.0), on the same
+  test server: things a test member had been marked as watching in earlier
+  months came in from Jellyfin's memory, the record's own plays came in from
+  the record, and the member's year added up to exactly what was worked out
+  by hand. The plays the record opens with were not counted a second time
+  from Jellyfin's memory. Tried both as an update from 1.2.0.0 (with Look At
+  The Past Again) and as a brand-new install.
 - A music play and a paused play counted by this plugin itself, on that
   running server.
 - From earlier versions, also on a test server: installing from a repository
@@ -349,9 +357,10 @@ Tested, on Jellyfin 12.4:
 
 Not tested:
 
-- A Playback Reporting record that is months or years old, or one written by
-  an older version of that plugin. The real one tested was written the same
-  day, by version 19.
+- A Playback Reporting record that is months or years old, one that plugin
+  has trimmed, or one written by an older version of it. The real one tested
+  was written the same day, by version 19, so "the months before the record
+  starts" were months that plugin had never seen, not months it had deleted.
 - **The plugin's own counting on a Linux or Docker Jellyfin.** The test
   server ran on Windows.
 - How long the catch-up from Jellyfin's own memory takes on a big server

@@ -4,6 +4,7 @@
 //
 //   dotnet harness.dll <data file> <empty work folder> <folder with the master kwickwrapped.js/.css> [folder from tool/parity.py]
 
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
@@ -895,6 +896,61 @@ if (nameOnly is not null)
         Check("past: a movie and a track in that record are read", mv is { Kind: 'm', Title: "Some Movie" } && au is { Kind: 't', Title: "An Artist" });
         Check("past: rows that are no play at all are left out", Row("Episode", "X", 0) is null && Row("Photo", "A Picture") is null && Row("Movie", "X", 60, "not a date") is null && Row("Movie", " ") is null);
         Check("past: the same row read twice is the same play (so it is counted once)", Row("Movie", "Some Movie")!.Id == mv!.Id && Row("Movie", "Some Movie", 1500, "2026-03-05 10:00:00")!.Id != mv.Id);
+        Check("past: a time stamp in that record is the server's local time, unless it says otherwise",
+            PastPlays.Stamp("2026-03-04 21:15:07.1234567") == local && PastPlays.Stamp("2026-03-04T21:15:07Z") == new DateTime(2026, 3, 4, 21, 15, 7, DateTimeKind.Utc)
+            && PastPlays.Stamp("nonsense") is null && PastPlays.Stamp(null) is null && PastPlays.Stamp(" ") is null);
+
+        // the record and Jellyfin's memory joined (1.2.1.0): that plugin keeps three months out of
+        // the box, so its record usually starts part-way through the year
+        Play Rec(int month, int day) => new Play { Start = new DateTime(2026, month, day, 20, 0, 0, DateTimeKind.Utc), UserId = u, Name = "N", Kind = 'm', Title = "In The Record", Ms = 3_600_000, Runtime = 3_600_000, Client = "Jellyfin Roku", Device = "Roku Ultra", Id = "pr:" + month + "-" + day };
+        Play Mem(int month, int day) => new Play { Start = new DateTime(2026, month, day, 20, 0, 0, DateTimeKind.Utc), UserId = u, Name = "N", Kind = 'm', Title = "Remembered", Ms = 3_600_000, Runtime = 3_600_000, Id = "mem:" + month + "-" + day };
+        var record = new List<Play> { Rec(9, 14), Rec(10, 2), Rec(11, 20) };
+        var memory = new List<Play> { Mem(2, 3), Mem(5, 9), Mem(9, 20), Mem(12, 1) };       // the last two are from after the record starts
+        var sept = new DateTime(2026, 9, 12, 5, 0, 0, DateTimeKind.Utc);
+        DateTime? asked = null;
+        List<Play> Before(DateTime edge)
+        {
+            asked = edge;
+            return memory.Where(p => p.Start < edge).ToList();
+        }
+
+        var both = PastPlays.Join(new List<Play>(record), sept, 2026, Before);
+        var kept = PastPlays.ReadBothNote(both.Note);
+        Check("past: a record that starts in September is joined with Jellyfin's memory of the months before it",
+            both.Source == "both" && both.Plays.Count == 5 && asked == sept && both.Plays.Count(p => (p.Id ?? "").StartsWith("pr:")) == 3
+            && both.Plays.Where(p => (p.Id ?? "").StartsWith("mem:")).All(p => p.Start < sept) && both.Plays.Select(p => p.Id).Distinct().Count() == 5,
+            $"{both.Source} {both.Plays.Count}");
+        Check("past: a joined past keeps where the record starts and how much came from before it",
+            kept.Older == 2 && DateTime.Parse(kept.Starts, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) == sept, both.Note);
+        var joinedYear = WrappedBuilder.Build(both.Plays, new BuildOptions { Year = 2026, Zone = TimeZoneInfo.Utc, MinHours = 0, MinPlays = 0 });
+        Check("past: the joined plays add up as one year (five hours, five plays)", joinedYear.Kept == 5 && joinedYear.Json.Contains("\"hours\":5") && joinedYear.Json.Contains("\"plays\":5"), joinedYear.Kept.ToString());
+
+        asked = null;
+        var lastYear = PastPlays.Join(new List<Play>(record), new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc), 2026, Before);
+        var newYear = PastPlays.Join(new List<Play>(record), new DateTime(2026, 1, 1, 6, 0, 0, DateTimeKind.Utc), 2026, Before);
+        var unknown = PastPlays.Join(new List<Play>(record), null, 2026, Before);
+        Check("past: a record that reaches back to the new year is used on its own, and Jellyfin's memory is not asked",
+            lastYear is { Source: "reporting", Note: "" } && lastYear.Plays.Count == 3 && newYear.Source == "reporting" && unknown.Source == "reporting" && asked is null);
+        var nothing = PastPlays.Join(new List<Play>(record), sept, 2026, _ => new List<Play>());
+        var broken = PastPlays.Join(new List<Play>(record), sept, 2026, _ => throw new InvalidOperationException("no"));
+        Check("past: with nothing remembered from before, or Jellyfin's memory unreadable, the record's plays are kept as they are",
+            nothing is { Source: "reporting", Note: "" } && nothing.Plays.Count == 3 && broken is { Source: "reporting", Note: "" } && broken.Plays.Count == 3);
+        // the record's first row is written some seconds after its play began, so Jellyfin's memory dates
+        // that same play just before the record starts: it must not be counted from both
+        var thing = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+        var firstRow = PastPlays.FromReportingRow("2026-09-12 05:00:20", u, thing, "Movie", "First In The Record", "Jellyfin Roku", "Roku Ultra", 5400, _ => null, _ => "N")!;
+        var recordStarts = PastPlays.Stamp("2026-09-12 05:00:20")!.Value;
+        var sameInMemory = new Play { Start = recordStarts.AddSeconds(-20), UserId = u, Name = "N", Kind = 'm', Title = "First In The Record", Ms = 7_200_000, Runtime = 7_200_000, Id = "mem:" + u + "|" + thing.ToUpperInvariant() };
+        var otherMember = new Play { Start = recordStarts.AddSeconds(-20), UserId = "ffffffffffffffffffffffffffffffff", Name = "O", Kind = 'm', Title = "First In The Record", Ms = 7_200_000, Runtime = 7_200_000, Id = "mem:ffffffffffffffffffffffffffffffff|" + thing };
+        var edgeCase = PastPlays.Join(new List<Play> { firstRow }, recordStarts, 2026, _ => new List<Play> { Mem(2, 3), sameInMemory, otherMember });
+        Check("past: the play the record opens with is not counted again from Jellyfin's memory",
+            edgeCase.Source == "both" && edgeCase.Plays.Count == 3 && edgeCase.Plays.Count(p => p.UserId == u && p.Title == "First In The Record") == 1
+            && edgeCase.Plays.Any(p => p.UserId != u) && PastPlays.ReadBothNote(edgeCase.Note).Older == 2, $"{edgeCase.Source} {edgeCase.Plays.Count}");
+        var onlyTheSame = PastPlays.Join(new List<Play> { firstRow }, recordStarts, 2026, _ => new List<Play> { sameInMemory });
+        Check("past: when that is all Jellyfin remembers from before, the record stands on its own", onlyTheSame is { Source: "reporting", Note: "" } && onlyTheSame.Plays.Count == 1);
+        Check("past: a note that is not a joined one reads as nothing",
+            PastPlays.ReadBothNote("") == (string.Empty, 0) && PastPlays.ReadBothNote(null) == (string.Empty, 0)
+            && PastPlays.ReadBothNote("This plugin was already counting when the year began.") == (string.Empty, 0) && PastPlays.ReadBothNote("|3") == (string.Empty, 0));
     }
 
     // ---- which file members are shown: an uploaded one, or the plugin's own
@@ -983,6 +1039,16 @@ if (nameOnly is not null)
         ((UsersStub)(object)users).Lookup = null;
         var backTo = await Send(HttpMethod.Get, "/KwickWrapped/Me", r => AsUser(r, uidA!));
         Check("count: switched back, members get the uploaded file again", backTo.R.StatusCode == HttpStatusCode.OK && JsonDocument.Parse(backTo.Body).RootElement.GetProperty("me").GetRawText() == blockA);
+
+        // a past joined from the Playback Reporting record and Jellyfin's memory (1.2.1.0), as the settings page is told of it
+        Check("count: a past from one place has no joined part to report", !thisSeason || (state.Contains("\"pastOlder\":0") && state.Contains("\"pastRecordFrom\":\"\"")), state);
+        var recordFrom = new DateTime(Y, 9, 12, 5, 0, 0, DateTimeKind.Utc);
+        var joinedPlay = new Play { Start = new DateTime(Y, 3, 1, 19, 0, 0, DateTimeKind.Utc), UserId = wid, Name = "Bench Watcher", Kind = 'm', Title = "Bench Movie Before", Ms = 3_600_000, Runtime = 3_600_000 };
+        appPlays.SavePast(Y, "both", PastPlays.BothNote(recordFrom, 2), new[] { joinedPlay, joinedPlay, joinedPlay, joinedPlay, joinedPlay });
+        var joinedState = Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Count/Status", r => AsAdmin(r))).Body);
+        Check("count: the settings page is told where the record starts and how many plays came from before it",
+            !thisSeason || (joinedState.Contains("\"pastSource\":\"both\"") && joinedState.Contains("\"pastPlays\":5") && joinedState.Contains("\"pastOlder\":2")
+                && joinedState.Contains("\"pastRecordFrom\":\"" + recordFrom.ToString("o", CultureInfo.InvariantCulture) + "\"")), joinedState);
     }
 
     // ---- the same plays through the tool and through the plugin must give the same file

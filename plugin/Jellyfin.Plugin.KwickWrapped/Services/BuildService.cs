@@ -77,6 +77,10 @@ public sealed class BuildService
         var zone = Zone(config, out var understood);
         var year = SeasonYear(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
         var past = _plays.Past(year);
+
+        // A past joined from two places: where the Playback Reporting record starts, and how
+        // many plays came from Jellyfin's own memory for the months before that.
+        var joined = past is { Source: "both" } ? PastPlays.ReadBothNote(past.Value.Note) : (Starts: string.Empty, Older: 0);
         lock (_gate)
         {
             return new
@@ -90,6 +94,8 @@ public sealed class BuildService
                 pastSource = past?.Source ?? string.Empty,
                 pastPlays = past?.Plays ?? 0,
                 pastWhen = past?.When ?? string.Empty,
+                pastRecordFrom = joined.Starts,
+                pastOlder = joined.Older,
                 running = _running,
                 step = _step,
                 done = _done,

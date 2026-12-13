@@ -219,12 +219,19 @@
                     t += 'It was already counting when ' + c.year + ' began, so the whole year is its own count. ';
                 } else if (c.pastSource === 'reporting') {
                     t += 'For the part of ' + c.year + ' before that, it used the Playback Reporting plugin\'s record (' + c.pastPlays + ' plays). ';
+                } else if (c.pastSource === 'both') {
+                    var recordFrom = c.pastRecordFrom ? new Date(c.pastRecordFrom) : null;
+                    t += 'For the part of ' + c.year + ' before that, it used the Playback Reporting plugin\'s record'
+                        + (recordFrom && !isNaN(recordFrom) ? ', which goes back to ' + recordFrom.toLocaleDateString() : '')
+                        + ' (' + (c.pastPlays - c.pastOlder) + ' plays), and for the months before that record starts, Jellyfin\'s own memory of what each member last played ('
+                        + c.pastOlder + ' plays). That earlier part is rougher: Jellyfin only remembers the last time each thing was played, not every time, and not on what. ';
                 } else if (c.pastSource === 'memory') {
                     t += 'For the part of ' + c.year + ' before that, it used Jellyfin\'s own memory of what each member last played (' + c.pastPlays
                         + ' plays). That part is rougher: Jellyfin only remembers the last time each thing was played, not every time, and not on what. ';
                 } else {
                     t += 'The part of ' + c.year + ' before that is filled in the first time the year is worked out, from '
-                        + (c.reporting ? 'the Playback Reporting plugin\'s record.' : 'Jellyfin\'s own memory of what each member last played.') + ' ';
+                        + (c.reporting ? 'the Playback Reporting plugin\'s record, and Jellyfin\'s own memory for any months that record does not reach back to.'
+                            : 'Jellyfin\'s own memory of what each member last played.') + ' ';
                 }
                 if (c.last) { t += 'Last worked out ' + new Date(c.last).toLocaleString() + '. '; }
                 el.textContent = t;

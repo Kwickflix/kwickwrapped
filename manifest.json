@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.1.0",
+        "changelog": "A fuller first year for servers that run Playback Reporting. That plugin keeps only three months unless told otherwise, so its record usually starts part-way through the year. The months before it starts are now filled in from Jellyfin's own memory of what each member last played, instead of being left out. Press Look At The Past Again on the plugin's page to have it done. Tested against a record written by Playback Reporting itself.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Kwickflix/kwickwrapped/releases/download/v1.2.1.0/kwickwrapped_1.2.1.0.zip",
+        "checksum": "1959574d31fa37ea52788608cc376980",
+        "timestamp": "2026-12-13T03:45:02Z"
+      },
+      {
         "version": "1.2.0.0",
         "changelog": "Nothing else needed: the plugin now counts what members watch by itself and works each member's year out on the server. Install it, press Work It Out Now on its page and switch the button on. For the part of the year before it was installed it reads the Playback Reporting plugin's record if you have one, else Jellyfin's own memory of what each member last played. It works the year out again each night in December and January. Uploading a file made from Tracearr still works exactly as before.",
         "targetAbi": "12.4.0.0",

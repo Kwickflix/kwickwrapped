@@ -17,7 +17,7 @@ namespace Jellyfin.Plugin.KwickWrapped;
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     /// <summary>The version put on script and style addresses so browsers fetch fresh copies after an update.</summary>
-    public const string AssetVersion = "1.2.0";
+    public const string AssetVersion = "1.2.1";
 
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)

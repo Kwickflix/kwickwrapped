@@ -76,6 +76,11 @@ CHANGELOG = {
                "Reporting plugin's record if you have one, else Jellyfin's own memory of what each member "
                "last played. It works the year out again each night in December and January. Uploading a "
                "file made from Tracearr still works exactly as before.",
+    "1.2.1.0": "A fuller first year for servers that run Playback Reporting. That plugin keeps only "
+               "three months unless told otherwise, so its record usually starts part-way through the "
+               "year. The months before it starts are now filled in from Jellyfin's own memory of what "
+               "each member last played, instead of being left out. Press Look At The Past Again on the "
+               "plugin's page to have it done. Tested against a record written by Playback Reporting itself.",
 }
 PACKAGE = {
     "guid": GUID,
