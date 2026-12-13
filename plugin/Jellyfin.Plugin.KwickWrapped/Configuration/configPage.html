@@ -18,6 +18,7 @@
             <div class="verticalSection">
                 <h3>What Members See</h3>
                 <p id="kwwStatus">Checking&hellip;</p>
+                <p id="kwwOldYear" style="display:none"></p>
             </div>
 
             <div class="verticalSection">
@@ -178,10 +179,45 @@
             var auth = function () { return 'MediaBrowser Token="' + ApiClient.accessToken() + '"'; };
 
             var shown = null;      // what members are being shown now (the last status read)
+
+            // The cards members are shown are for an older year than the one KwickWrapped is on
+            // now: say so. Nothing changes the year by itself, and an uploaded file stays until
+            // it is replaced or removed. From February to November that is as it should be (a
+            // quiet note). Once the new year's Wrapped is due (December, and the January after
+            // it) it is a warning. s = what is loaded, c = how the counting stands.
+            function oldYearText(s, c) {
+                if (!s || !c || !s.loaded || !(s.year < c.year)) { return null; }
+                var upload = s.source !== 'count';
+                var other = s.mode === 'upload'
+                    ? 'or change Where The Numbers Come From (Settings, below) to this plugin\'s own count of ' + c.year + '.'
+                    : 'or press Remove The Uploaded File to use this plugin\'s own count of ' + c.year + '.';
+                if (!c.inSeason) {
+                    return { warn: false, text: 'Members are still shown ' + s.year + '. That is as it should be for now: nothing changes by itself. '
+                        + (upload
+                            ? 'In December, upload the ' + c.year + ' file, ' + other
+                            : (c.nightly ? 'On the first night of December, ' + c.year + ' is worked out and takes its place.'
+                                : 'In December, press Work It Out Now and ' + c.year + ' takes its place.')
+                                + ' Pressing Work It Out Now before then would put ' + c.year + ' so far in its place.') };
+                }
+                return { warn: true, text: 'KwickWrapped ' + c.year + ' is due, and members are still being shown ' + s.year + '. '
+                    + (upload
+                        ? 'The file uploaded here is for ' + s.year + ', and an uploaded file stays until you change it. Upload the ' + c.year + ' file, ' + other
+                        : 'Press Work It Out Now and ' + c.year + ' takes its place.'
+                            + (c.nightly ? ' (It is also worked out by itself each night, so this may only mean tonight\'s run has not happened yet.)' : '')) };
+            }
+            function showOldYear() {
+                var el = $('kwwOldYear'), say = oldYearText(shown, counting);
+                if (!say) { el.style.cssText = 'display:none'; el.textContent = ''; return; }
+                el.textContent = say.text;
+                el.className = say.warn ? '' : 'fieldDescription';
+                el.style.cssText = say.warn ? 'border-left:4px solid #e8a33d;background:rgba(232,163,61,.14);padding:.7em 1em;border-radius:4px;' : '';
+            }
+
             function showStatus(s) {
                 var el = $('kwwStatus');
                 if (!s) { el.textContent = 'Could not read the status.'; return; }
                 shown = s;
+                showOldYear();
                 $('kwwRemoveUpload').style.display = s.hasUpload ? '' : 'none';
                 var here = s.source === 'count';
                 if (!s.loaded) {
@@ -212,6 +248,7 @@
                 var el = $('kwwCount');
                 if (!c) { el.textContent = 'Could not read how the counting stands.'; return; }
                 counting = c;
+                showOldYear();
                 var t = c.counting
                     ? 'Counting since ' + new Date(c.since).toLocaleDateString() + ': ' + c.counted + (c.counted === 1 ? ' play' : ' plays') + ' so far for ' + c.year
                         + (c.watching ? ', and ' + c.watching + ' playing right now' : '') + '. '

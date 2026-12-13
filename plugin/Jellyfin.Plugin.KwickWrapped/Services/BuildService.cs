@@ -49,6 +49,13 @@ public sealed class BuildService
     /// </summary>
     public static int SeasonYear(DateTime now) => now.Month == 1 ? now.Year - 1 : now.Year;
 
+    /// <summary>
+    /// Is a Wrapped due now? December, and the January after it. These are the months the
+    /// nightly work runs in, and the months the settings page warns in when the cards members
+    /// are shown are still for an older year.
+    /// </summary>
+    public static bool InSeason(DateTime now) => now.Month is 12 or 1;
+
     /// <summary>The time zone the year is counted in: the one on the settings page, else the server's own.</summary>
     public static TimeZoneInfo Zone(PluginConfiguration? config, out bool understood)
     {
@@ -75,7 +82,8 @@ public sealed class BuildService
     {
         var config = Plugin.Instance?.Configuration;
         var zone = Zone(config, out var understood);
-        var year = SeasonYear(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
+        var year = SeasonYear(now);
         var past = _plays.Past(year);
 
         // A past joined from two places: where the Playback Reporting record starts, and how
@@ -88,6 +96,7 @@ public sealed class BuildService
                 counting = config?.CountPlays != false,
                 since = _plays.Since().ToString("o", CultureInfo.InvariantCulture),
                 year,
+                inSeason = InSeason(now),
                 counted = _plays.Counted(year),
                 watching = _recorder.Watching,
                 reporting = _past.HasReporting,
@@ -280,7 +289,7 @@ public sealed class BuildTask : IScheduledTask
     {
         var config = Plugin.Instance?.Configuration;
         var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, BuildService.Zone(config, out _));
-        if (config?.BuildNightly == false || _store.Source() != "count" || (now.Month != 12 && now.Month != 1))
+        if (config?.BuildNightly == false || _store.Source() != "count" || !BuildService.InSeason(now))
         {
             progress.Report(100);
             return Task.CompletedTask;

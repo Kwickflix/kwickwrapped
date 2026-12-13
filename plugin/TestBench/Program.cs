@@ -190,6 +190,10 @@ Check("plugin: lists its settings page", plugin.GetPages().Any(pg => typeof(Plug
     Check("plugin: the settings page links the maker's name to the Kwickflix store, and opens it apart from the dashboard",
         madeBy.Success && madeBy.Groups[1].Value.Contains("href=\"https://kwickflix.shop/\"") && madeBy.Groups[1].Value.Contains("target=\"_blank\"")
         && madeBy.Groups[1].Value.Contains("rel=\"noopener noreferrer\""), madeBy.Value);
+    // The page has a place, hidden until needed, for the note that members are still being
+    // shown an older year (the wording itself is tried in a browser, not here).
+    Check("plugin: the settings page has the older-year note, hidden until it is needed",
+        pageHtml.Contains("<p id=\"kwwOldYear\" style=\"display:none\"></p>") && pageHtml.Contains("function oldYearText(s, c)"));
 }
 
 // Which year a Wrapped is for: the calendar year, except that January still belongs to the year
@@ -200,6 +204,12 @@ Check("year: January still belongs to the year that just ended, and February sta
     && BuildService.SeasonYear(new DateTime(2027, 1, 31, 23, 59, 0)) == 2026
     && BuildService.SeasonYear(new DateTime(2027, 2, 1, 0, 0, 0)) == 2027
     && BuildService.SeasonYear(new DateTime(2027, 11, 30, 12, 0, 0)) == 2027);
+// When a Wrapped is due: December and the January after it. The nightly work runs in those
+// months, and the settings page warns in them when members are still shown an older year.
+Check("year: a Wrapped is due in December and January, and in no other month",
+    BuildService.InSeason(new DateTime(2026, 12, 1, 0, 0, 0)) && BuildService.InSeason(new DateTime(2027, 1, 31, 23, 59, 0))
+    && !BuildService.InSeason(new DateTime(2027, 2, 1, 0, 0, 0)) && !BuildService.InSeason(new DateTime(2027, 11, 30, 23, 59, 0))
+    && Enumerable.Range(1, 12).Count(m => BuildService.InSeason(new DateTime(2027, m, 15))) == 2);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = work, EnvironmentName = "Production" });
 builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -1061,6 +1071,11 @@ if (nameOnly is not null)
 
         // a past joined from the Playback Reporting record and Jellyfin's memory (1.2.1.0), as the settings page is told of it
         Check("count: a past from one place has no joined part to report", !thisSeason || (state.Contains("\"pastOlder\":0") && state.Contains("\"pastRecordFrom\":\"\"")), state);
+        // On a month's first or last day another time zone may already be in the other month, so
+        // only the field's presence is asked for then.
+        var monthEdge = DateTime.Now.Day == 1 || DateTime.Now.AddDays(1).Day == 1;
+        Check("count: the settings page is told whether a Wrapped is due now",
+            state.Contains("\"inSeason\":" + (BuildService.InSeason(DateTime.Now) ? "true" : "false")) || (monthEdge && state.Contains("\"inSeason\":")), state);
         var recordFrom = new DateTime(Y, 9, 12, 5, 0, 0, DateTimeKind.Utc);
         var joinedPlay = new Play { Start = new DateTime(Y, 3, 1, 19, 0, 0, DateTimeKind.Utc), UserId = wid, Name = "Bench Watcher", Kind = 'm', Title = "Bench Movie Before", Ms = 3_600_000, Runtime = 3_600_000 };
         appPlays.SavePast(Y, "both", PastPlays.BothNote(recordFrom, 2), new[] { joinedPlay, joinedPlay, joinedPlay, joinedPlay, joinedPlay });
