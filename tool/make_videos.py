@@ -17,6 +17,10 @@ On TVs > Upload Videos), or run  python send.py --tv , then tick Show It On TVs.
     python make_videos.py --limit 3    # just three, to see what they look like
     python make_videos.py --force      # make them all again
     python make_videos.py --clean      # also delete videos of accounts no longer in the list
+    python make_videos.py --data C:/Downloads/kwickwrapped-2026-jellyfin.json
+                                       # a data file from somewhere else, such as the one the
+                                       # plugin's page hands you (Download The Data File)
+    python make_videos.py --out D:/somewhere   # write the videos there instead of out/tv
 
 A video is only made again when that account's numbers (or the look) changed, so run it as
 often as you like. About ten seconds and 5 to 8 MB per account on an ordinary computer.
@@ -55,20 +59,32 @@ def stamp_of(*parts):
 
 
 def main(argv):
-    nums = [a for a in argv if a.isdigit() and len(a) == 4]
+    def named(flag):
+        return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else None
+
+    given, elsewhere = named("--data"), named("--out")
+    nums = [a for a in argv if a.isdigit() and len(a) == 4 and a not in (given, elsewhere)]
     year = int(nums[0]) if nums else dt.date.today().year
     force, everybody, clean = "--force" in argv, "--all" in argv, "--clean" in argv
-    limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else None
-    workers = int(argv[argv.index("--workers") + 1]) if "--workers" in argv else 2
+    limit = int(named("--limit")) if "--limit" in argv else None
+    workers = int(named("--workers")) if "--workers" in argv else 2
 
-    path = OUT / f"kwickwrapped-{year}-jellyfin.json"
+    path = Path(given) if given else OUT / f"kwickwrapped-{year}-jellyfin.json"
     if not path.exists():
-        print(f"{path.name} is not there. Run pull.py and compute.py first.")
+        print(f"{path.name} is not there. Either run pull.py and compute.py first, or download it from the "
+              "plugin's page in Jellyfin (Download The Data File) and name it with --data.")
         return 1
     if not shutil.which("ffmpeg"):
         print("ffmpeg was not found. Install it and make sure typing  ffmpeg  in a terminal works.")
         return 1
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        print(f"{path.name} could not be read: it is not a KwickWrapped data file.")
+        return 1
+    if given and not nums:
+        year = int(data.get("year") or year)                     # a named file says which year it is
+    tv = Path(elsewhere) if elsewhere else OUT / "tv"
     config = kww_config.load()
     look = make_video.look_for(data, config)
     tz = config.get("timezone") or "America/Chicago"
@@ -85,9 +101,9 @@ def main(argv):
         chosen = known
         why = "accounts that still exist on your Jellyfin (--all for every account in the data file)"
 
-    folder = OUT / "tv" / str(year)
+    folder = tv / str(year)
     folder.mkdir(parents=True, exist_ok=True)
-    stamps_file = OUT / "tv" / f"made-{year}.json"
+    stamps_file = tv / f"made-{year}.json"
     try:
         stamps = json.loads(stamps_file.read_text(encoding="utf-8"))
     except (OSError, ValueError):

@@ -110,9 +110,9 @@ def plays_for(rng, name, year, number):
     return uid, rows
 
 
-def main(argv):
-    nums = [a for a in argv if a.isdigit()]
-    year = int(nums[0]) if nums else dt.date.today().year
+def write_cache(year, folder):
+    """Write the made-up year's plays into `folder`, laid out the way pull.py lays out cache/.
+    Returns each made-up account's made-up Jellyfin id. The same plays every time for the same year."""
     rng = random.Random(year * 7919)
     number = [0]
     ids, by_month = {}, {}
@@ -121,16 +121,22 @@ def main(argv):
         ids[name] = uid
         for r in rows:
             by_month.setdefault(r["startedAt"][:7], []).append(r)
+    for month, rows in by_month.items():
+        if not month.startswith(str(year)):
+            continue                                             # a late-night play that spilled into January
+        with gzip.open(Path(folder) / f"plays-{month}.jsonl.gz", "wt", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r, separators=(",", ":")) + "\n")
+    return ids
 
+
+def main(argv):
+    nums = [a for a in argv if a.isdigit()]
+    year = int(nums[0]) if nums else dt.date.today().year
     settings = dict(kww_config.DEFAULTS)                         # the plain defaults, not your own config.json
     real_cache = compute.CACHE
     with tempfile.TemporaryDirectory(prefix="kww-sample-") as tmp:
-        for month, rows in by_month.items():
-            if not month.startswith(str(year)):
-                continue                                         # a late-night play that spilled into January
-            with gzip.open(Path(tmp) / f"plays-{month}.jsonl.gz", "wt", encoding="utf-8") as f:
-                for r in rows:
-                    f.write(json.dumps(r, separators=(",", ":")) + "\n")
+        ids = write_cache(year, tmp)
         compute.CACHE = Path(tmp)
         try:
             data, counts, totals, enough, _ = compute.build(year, "Jellyfin", settings)

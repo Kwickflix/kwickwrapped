@@ -70,6 +70,12 @@ CHANGELOG = {
                "links, the name and the site can be set on the plugin's page or carried in the data file. "
                "Counts who has opened their Wrapped, how far they got and who saved or shared it (never "
                "what anyone watched).",
+    "1.2.0.0": "Nothing else needed: the plugin now counts what members watch by itself and works each "
+               "member's year out on the server. Install it, press Work It Out Now on its page and switch "
+               "the button on. For the part of the year before it was installed it reads the Playback "
+               "Reporting plugin's record if you have one, else Jellyfin's own memory of what each member "
+               "last played. It works the year out again each night in December and January. Uploading a "
+               "file made from Tracearr still works exactly as before.",
 }
 PACKAGE = {
     "guid": GUID,

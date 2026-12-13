@@ -435,12 +435,13 @@ class Posters:
 # ---------------------------------------------------------------- the slides
 def look_for(data, config=None):
     """The name, site, page and server the slides use: the data file's "host" part first (so the
-    video says what the cards say), then config.json, then plain "Jellyfin"."""
+    video says what the cards say), then config.json, then the server's own name as the data
+    file has it, then plain "Jellyfin"."""
     config = kww_config.load() if config is None else config
     host = data.get("host") if isinstance(data.get("host"), dict) else {}
     page = kww_config.share_page(config)
     return {
-        "brand": str(host.get("brand") or config.get("brand") or "").strip() or "Jellyfin",
+        "brand": str(host.get("brand") or config.get("brand") or "").strip() or str(data.get("server") or "").strip() or "Jellyfin",
         "site": str(host.get("site") or config.get("site") or "").strip(),
         "page": page,
         "server": str(config.get("jellyfin_url") or "").strip(),

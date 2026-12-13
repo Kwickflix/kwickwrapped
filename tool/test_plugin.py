@@ -55,10 +55,46 @@ def main(argv):
     work = Path(tempfile.mkdtemp(prefix="kww-bench-"))
     try:
         harness = BENCH / "bin" / "Release" / "net10.0" / "harness.dll"
-        done = subprocess.run([dotnet, str(harness), str(data), str(work), str(ROOT / "web")], env=env)
+        same = same_plays(work, None if not own else data)
+        done = subprocess.run([dotnet, str(harness), str(data), str(work), str(ROOT / "web")] + ([str(same)] if same else []), env=env)
         return done.returncode
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def same_plays(work, own_data):
+    """One year of plays written out for the plugin's own builder, with what the tool makes of the
+    same plays (see parity.py), so the bench can check the two agree. Your own plays when your own
+    data file is being used and its year is in cache/, else the made-up ones. The folder is inside
+    the temporary work folder, which is deleted at the end."""
+    import compute
+    import kww_config
+    import make_sample
+    import parity
+
+    folder = work / "same-plays"
+    folder.mkdir()
+    real_cache = compute.CACHE
+    try:
+        if own_data is not None:
+            year = int(own_data.name.split("-")[1])
+            settings = kww_config.load()
+            try:
+                server = compute.pick_server(year, [], settings)
+            except SystemExit:
+                server = None
+            if server and parity.case(year, server, settings, folder):
+                print("same-answer check: your own plays from cache/")
+                return folder
+        cache = work / "made-up-cache"
+        cache.mkdir()
+        make_sample.write_cache(2026, cache)
+        compute.CACHE = cache
+        parity.case(2026, "Jellyfin", dict(kww_config.DEFAULTS), folder)
+        print("same-answer check: the made-up plays")
+        return folder
+    finally:
+        compute.CACHE = real_cache
 
 
 if __name__ == "__main__":

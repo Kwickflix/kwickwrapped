@@ -1,7 +1,8 @@
 # KwickWrapped
 
-A year in review for the members of your Jellyfin server, made from your
-[Tracearr](https://github.com/connorgallopo/Tracearr) history.
+A year in review for the members of your Jellyfin server. **Add the plugin
+and you are done:** it counts what members watch and works each member's
+year out by itself. No other program, no outside service, no website.
 
 Each member gets their own story: hours watched, top shows and movies, the
 day they binged hardest, their longest streak, what time of day they watch,
@@ -10,28 +11,10 @@ a picture and share it.
 
 ![The recap video, made from the made-up sample data](docs/tv-slides.jpg)
 
-It has two parts:
-
-- **A Jellyfin plugin.** It shows each signed-in member their own cards on a
-  page inside Jellyfin, puts a button for it on the home screen, and can play
-  each member a recap video on TVs.
-- **A small tool** (Python scripts, run on your own computer). It reads the
-  year's plays out of Tracearr and writes **one data file**. You upload that
-  file on the plugin's page. Jellyfin itself is never asked what anybody
-  watched, and the plugin never talks to Tracearr.
-
-Nothing leaves your own machines. There is no outside service.
-
 ## What you need
 
-- Jellyfin **12.4** or newer in the 12 line (the plugin is built for 12.4.0).
-- Tracearr watching that server, for as much of the year as you want counted.
-  KwickWrapped can only count what Tracearr holds. If your history is in
-  Jellystat or the Playback Reporting plugin instead, see
-  [Not using Tracearr?](#not-using-tracearr) below.
-- A computer with a recent Python 3 (made and tested with 3.14). The data
-  file needs nothing else installed. The TV videos also need
-  `pip install pillow numpy qrcode` and [ffmpeg](https://ffmpeg.org/).
+Jellyfin **12.4** or newer in the 12 line (the plugin is built for 12.4.0).
+That is all.
 
 ## 1. Install the plugin
 
@@ -44,15 +27,170 @@ Nothing leaves your own machines. There is no outside service.
 
 2. Open the catalogue, install **KwickWrapped**, and restart Jellyfin.
    The restart stops whatever members are watching, so pick a quiet time.
-3. The plugin's page is now in the Dashboard under Plugins. It says
-   "Nothing is loaded yet" until you upload a data file.
 
-## 2. Make the data file from Tracearr
+From that restart on, the plugin writes down every play as it happens.
 
-This is the file the plugin needs: `kwickwrapped-YEAR-jellyfin.json`.
+## 2. Work the year out
 
-1. **Get this project onto your computer.** Press the green **Code** button
-   on GitHub and choose **Download ZIP**, then unzip it (or `git clone` it).
+1. In the Dashboard open **Plugins**, then **KwickWrapped**.
+2. Press **Work It Out Now**. It takes a few seconds on a small server and
+   up to a minute or two on a big one. The page then says how many accounts
+   have a Wrapped.
+3. Open `https://YOUR-JELLYFIN/KwickWrapped/Web/` while signed in and look at
+   your own.
+4. When it looks right, tick **Show The KwickWrapped Button On The Home
+   Screen** and save.
+
+That is the whole job. In December and January the plugin works the year out
+again every night, so the cards keep up with what members watch. (During
+January members are shown the year that just ended.)
+
+### What the first year can show
+
+The plugin can only count exactly from the day it was installed. For the part
+of the year before that, it fills in once, from the best record your server
+has:
+
+- **The Playback Reporting plugin's record**, if you have had that plugin
+  running. It holds every play with its length and the app it was on, so the
+  year comes out close to exact.
+- **Otherwise, Jellyfin's own memory.** Jellyfin remembers only the *last*
+  time each member played each thing, and whether they finished it. So for
+  that part of the year: something watched three times counts once, a
+  finished movie counts for its whole length, the "Where You Watch" card
+  only covers plays made since the install, and something ticked "played" by
+  hand counts as watched. (A whole season ticked off in one go counts as one
+  episode, not the whole season.)
+
+Either way the cards are honest about what the server knows, and next year
+is exact from the first of January. **Look At The Past Again** on the
+plugin's page re-reads that earlier part, which is worth pressing if you add
+Playback Reporting's record later.
+
+Good to know:
+
+- Plays shorter than two minutes are not counted ("started the wrong thing").
+- Movies, episodes and music are counted. Live TV, trailers, books and
+  photos are not.
+- An account that watched under 5 hours or 10 plays in the year gets one
+  short "quiet year" card instead of the full story. Both numbers, the time
+  zone the year is counted in, and titles to leave out of everybody's year
+  are settings on the plugin's page.
+- The record is one small text file per month in Jellyfin's data folder
+  (`data/kwickwrapped/plays/`): who, what, when, how long, which app. It
+  never leaves your server. **Count What Members Watch** on the plugin's
+  page switches it off.
+
+### What members see, and what is private
+
+- Members see a KwickWrapped button on Jellyfin's home screen in a web
+  browser and the phone apps, and can come back to it any time. The page
+  address above also works on its own, so you can post it.
+- Each member only ever gets their own.
+- The button is added by slipping one small script into Jellyfin's own web
+  page as it is served. No Jellyfin file is changed, and unticking the
+  setting takes it away.
+
+**No member totals, on purpose.** Nothing a member can see (a card, the
+saved picture, a video, the data their browser is sent) says how many
+members the server has, how many watched a title, or any pair of numbers
+that could be used to work it out. A member's rank is shown as a place (the
+ten biggest watchers) or as a percentage (the rest of the top half), never
+both, and the lower half are not ranked at all.
+
+## Sharing
+
+The cards have **Save Picture** and **Share**. Share offers the phone's own
+share sheet, Copy Picture, the usual networks, and an **Our Community**
+row with your Discord, Telegram and forum if you set them on the plugin's
+page. The name on the cards and the address printed on the saved picture
+are set there too; left empty, the cards use your server's name.
+
+A **share link** (a web address that shows one member's picture to whoever
+opens it) needs a separate companion site that is not part of this project.
+Without one, members share the picture itself. The **Stats Key** on the
+plugin's page is only for such a site; ignore it otherwise.
+
+## Who has looked
+
+The plugin's page says how many members have opened their Wrapped, how many
+reached the end, how many saved or shared the picture and how many watched
+the video. It never records what anyone looked at inside their Wrapped, and
+administrators are not counted.
+
+---
+
+Everything below is optional.
+
+## The TV recap (optional, needs a computer)
+
+The Jellyfin apps on TVs (Android TV, Fire TV, Roku, Apple TV and the rest)
+cannot show the cards, but every one of them can play a video. A small tool
+in this project (Python scripts, run on your own computer) makes each member
+a short full-HD video of their year, and the plugin plays each member their
+own.
+
+1. Get this project onto your computer: press the green **Code** button on
+   GitHub and choose **Download ZIP**, then unzip it (or `git clone` it).
+   You need a recent Python 3 (made and tested with 3.14),
+   `pip install pillow numpy qrcode`, and [ffmpeg](https://ffmpeg.org/) so
+   that typing `ffmpeg` in a terminal works.
+2. On the plugin's page press **Download The Data File**. It holds every
+   account's numbers, so keep it to yourself.
+3. From the project's `tool` folder, name that file:
+
+   ```
+   python make_videos.py --data "C:\Users\you\Downloads\kwickwrapped-2026-jellyfin.json"
+   ```
+
+   It writes one video per account into `out/tv/YEAR/`, plus `everyone.mp4`
+   (the whole server's year, shown to anybody without a video of their own)
+   and `poster.jpg`. About ten seconds and 5 to 8 MB per account. Add
+   `--limit 3` to make just three so you can look first. A video is only
+   made again when that account's numbers change.
+4. On the plugin's page, under **On TVs**, press **Upload Videos**, select
+   every file in `out/tv/YEAR/` and choose Open. Files already on the server
+   are skipped, so it is safe to do again.
+5. Tick **Show It On TVs** and save.
+
+Members then find a library called **KwickWrapped** on their home screen
+with one video in it, "Your KwickWrapped" and the year. Pressing play shows
+each member their own. Unticking the setting takes the library away again.
+
+To put your own name on the slides and a QR code at the end, copy
+`config.example.json` to `config.json` first and set `brand`, `timezone`
+and `jellyfin_url` (the posters are read from there, and the QR code points
+at the cards page on it; `share_page` sends people somewhere else). Without
+it the slides use your server's name, letter tiles instead of posters and no
+QR code. The Tracearr lines can stay as they are. The video file names are a
+scramble of the account name, so the folder does not list who is who.
+
+Good to know:
+
+- The videos are a snapshot. Make and upload them again when you want them
+  to catch up with the cards.
+- A member whose app cannot play the file as it is (Jellyfin has to convert
+  it) is shown the shared "everyone" video, not their own.
+- For the first few seconds after Jellyfin restarts, everybody gets the
+  shared video.
+- Once a member has watched it, Jellyfin drops it from their "Latest" row.
+  It stays in the library.
+- **Tell Members On Android TV** sends one on-screen message per member, the
+  first time their Android TV app opens after the videos are ready. Other TV
+  apps do not show such messages.
+
+## Using Tracearr's history instead (optional)
+
+If you run [Tracearr](https://github.com/connorgallopo/Tracearr), it has
+every play of the year already, so your first year can be exact even though
+the plugin was only just installed. The tool reads the year out of Tracearr
+and writes **one data file**, which you upload on the plugin's page. An
+uploaded file is what members are shown from then on, in place of the
+plugin's own count (**Where The Numbers Come From** on the plugin's page
+changes that). The plugin never talks to Tracearr.
+
+1. **Get the project and Python** as in the TV recap above. The data file
+   needs nothing else installed.
 
 2. **Get an API key from Tracearr.** In Tracearr open **Settings** and
    generate an API key. The tool only ever reads history with it. (Your own
@@ -93,16 +231,16 @@ This is the file the plugin needs: `kwickwrapped-YEAR-jellyfin.json`.
    `python compute.py 2026 --server "My Jellyfin"` (or set `tracearr_server`
    in `config.json`).
 
-6. **Upload it.** On the plugin's page in the Jellyfin Dashboard, under
-   **Upload This Year's File**, choose the file and press **Upload File**.
-   The page then says how many accounts are loaded.
+6. **Upload it.** On the plugin's page, under **Or Upload A File Instead**,
+   choose the file and press **Upload File**.
 
 Run steps 4 to 6 again whenever you like to bring the numbers up to date.
-A new upload replaces the old one. The year a member sees comes from the
-file itself, so next year's file is what moves everybody on.
+A new upload replaces the old one, and the year a member sees comes from the
+file itself. With a file made this way, `python make_videos.py` needs no
+`--data`: it finds the file in `out/`.
 
-**Optional but worth it:** put a Jellyfin API key in `config.json` too
-(Dashboard, **API Keys**):
+**Worth adding:** a Jellyfin API key in `config.json` too (Dashboard,
+**API Keys**):
 
 ```json
 "jellyfin_url": "https://jellyfin.example.com",
@@ -114,146 +252,22 @@ show's proper poster, and tags every account with its Jellyfin id so a
 member who was renamed is still found. Without it accounts are matched by
 username. It also lets `python send.py` upload the file for you instead of
 step 6 (`python send.py --status` only asks what is loaded and changes
-nothing).
+nothing; `python send.py --tv` uploads the videos).
 
-### Not using Tracearr?
-
-Jellyfin on its own does not keep a play-by-play history, so KwickWrapped
-needs a tracker, and **Tracearr is the only one the tool reads today.** If
-your year is in a different one, Tracearr can bring that history in. In
-Tracearr open **Settings**, then **Import**
+Tracearr can also bring in history from other trackers, in its **Settings**
+under **Import**
 ([Tracearr's import guide](https://docs.tracearr.com/getting-started/import)):
-
-- **Jellyfin's Playback Reporting plugin:** Tracearr reads it straight from
-  your server (the Jellyfin/Emby tab, **Check Plugin**).
-- **Jellystat:** from a backup file you export in Jellystat (its Settings,
-  Backup).
-
-Then carry on from step 2 above. Two honest notes: KwickWrapped has only
-been tested with plays Tracearr recorded itself, not with imported ones, and
-Tracearr's guide lists no import from Streamystats.
-
-### What is in the file, and what is private
+the Playback Reporting plugin and Jellystat. That guide lists no import from
+Streamystats. KwickWrapped has only been tested with plays Tracearr recorded
+itself, not with imported ones.
 
 The data file holds, per account, only the finished numbers and titles: no
 play-by-play list. It still says what each person watched most, so treat it
-as private and only ever put it on your own Jellyfin.
+as private and only ever put it on your own Jellyfin. The two folders the
+tool fills are private too and are never committed: `cache/` (the plays, as
+copied from Tracearr) and `out/` (the data file and the videos).
 
-The two folders the tool fills are private too and are never committed:
-`cache/` (the plays, as copied from Tracearr) and `out/` (the data file and
-the videos).
-
-**No member totals, on purpose.** Nothing a member can see (a card, the
-saved picture, a video, the data their browser is sent) says how many
-members the server has, how many watched a title, or any pair of numbers
-that could be used to work it out. A member's rank is shown as a place (the
-ten biggest watchers) or as a percentage (the rest of the top half), never
-both, and the lower half are not ranked at all.
-
-## 3. Show it to members
-
-Open `https://YOUR-JELLYFIN/KwickWrapped/Web/` while signed in and look at
-your own first. When it looks right, tick **Show The KwickWrapped Button On
-The Home Screen** on the plugin's page and save.
-
-- Members then see a KwickWrapped button on Jellyfin's home screen in a web
-  browser, and can come back to it any time. The page address above also
-  works on its own, so you can post it.
-- Each member only ever gets their own. Somebody with too little watched
-  (under 5 hours or 10 plays by default) gets a short "quiet year" card
-  instead of the full story.
-- The button is added by slipping one small script into Jellyfin's own web
-  page as it is served. No Jellyfin file is changed, and unticking the
-  setting takes it away.
-
-## 4. The TV recap (optional)
-
-The Jellyfin apps on TVs (Android TV, Fire TV, Roku, Apple TV and the rest)
-cannot show the cards, but every one of them can play a video. So the tool
-can make each member a short full-HD video of their year, and the plugin
-plays each member their own.
-
-1. Install what the video maker needs: `pip install pillow numpy qrcode`,
-   and ffmpeg so that typing `ffmpeg` in a terminal works.
-2. From the `tool` folder:
-
-   ```
-   python make_videos.py
-   ```
-
-   It writes one video per account into `out/tv/YEAR/`, plus `everyone.mp4`
-   (the whole server's year, shown to anybody without a video of their own)
-   and `poster.jpg`. About ten seconds and 5 to 8 MB per account.
-   `python make_videos.py --limit 3` makes just three so you can look first.
-   A video is only made again when that account's numbers change.
-3. On the plugin's page, under **On TVs**, press **Upload Videos**, select
-   every file in `out/tv/YEAR/` and choose Open. Files already on the server
-   are skipped, so it is safe to do again. (`python send.py --tv` does the
-   same from the terminal.)
-4. Tick **Show It On TVs** and save.
-
-Members then find a library called **KwickWrapped** on their home screen
-with one video in it, "Your KwickWrapped" and the year. Pressing play shows
-each member their own. Unticking the setting takes the library away again.
-
-The video ends with a QR code to the page with the full cards (set
-`share_page` in `config.json` to send people somewhere else). The video
-file names are a scramble of the account name, so the folder does not list
-who is who.
-
-Good to know:
-
-- A member whose app cannot play the file as it is (Jellyfin has to convert
-  it) is shown the shared "everyone" video, not their own.
-- For the first few seconds after Jellyfin restarts, everybody gets the
-  shared video.
-- Once a member has watched it, Jellyfin drops it from their "Latest" row.
-  It stays in the library.
-- **Tell Members On Android TV** sends one on-screen message per member, the
-  first time their Android TV app opens after the videos are ready. Other TV
-  apps do not show such messages.
-
-## Sharing
-
-The cards have **Save Picture** and **Share**. Share offers the phone's own
-share sheet, Copy Picture, the usual networks, and an **Our Community**
-row with your Discord, Telegram and forum if you set them.
-
-The name on the cards, the address printed on the saved picture and the
-community links can be set in two places. What is typed on the plugin's
-page wins; an empty box there uses what the data file carries (`brand`,
-`site`, `discord`, `telegram`, `forum` in `config.json`); with neither, the
-cards use your server's name and leave the rest out.
-
-A **share link** (a web address that shows one member's picture to whoever
-opens it) needs a separate companion site that is not part of this project.
-Without one, members share the picture itself. The **Stats Key** on the
-plugin's page is only for such a site; ignore it otherwise.
-
-## Who has looked
-
-The plugin's page says how many members have opened their Wrapped, how many
-reached the end, how many saved or shared the picture and how many watched
-the video. It never records what anyone watched, and administrators are not
-counted.
-
-## Try it before pulling your own data
-
-`sample/kwickwrapped-sample.json` is a whole data file of made-up accounts
-watching made-up titles. To see the plugin working:
-
-1. Make a Jellyfin user named `sample`.
-2. Upload `sample/kwickwrapped-sample.json` on the plugin's page.
-3. Sign in as `sample` and open `/KwickWrapped/Web/`.
-
-To look at the cards with no Jellyfin at all, serve this folder
-(`python -m http.server 8000`) and open
-`http://localhost:8000/web/preview.html`.
-
-The sample is also the reference for the file's shape, if you want to make
-one from something other than Tracearr.
-
-## Settings in config.json
+### Settings in config.json
 
 | Setting | What it does |
 |:--|:--|
@@ -261,7 +275,7 @@ one from something other than Tracearr.
 | `tracearr_server` | The name Tracearr gives your Jellyfin server. Leave empty if it only watches one |
 | `jellyfin_url`, `jellyfin_key` | Optional. Posters, matching accounts by id, and `send.py` |
 | `timezone` | The time zone the year is counted in, such as `America/Chicago` |
-| `brand`, `site` | The name on the cards, and the address printed on the saved picture |
+| `brand`, `site` | The name on the cards and slides, and the address printed on the saved picture |
 | `discord`, `telegram`, `forum` | Community links for the Share panel. A whole address or just the invite code |
 | `share_page` | Where the TV video's QR code points. Empty means the cards page on your Jellyfin |
 | `min_play_seconds` | Plays shorter than this are not counted (120) |
@@ -271,23 +285,65 @@ one from something other than Tracearr.
 | `exclude_titles` | Titles to leave out of everybody's Wrapped |
 | `device_names` | Names for apps the tool does not know, such as your own: `{"myapp": "My App"}` matches any app Tracearr calls something with "myapp" in it |
 
+All but `timezone`, `brand` and `share_page` only matter when the tool makes
+the data file. What is typed on the plugin's page (name, address, community
+links) wins over what an uploaded file carries.
+
 Time zones outside the United States need Python's time zone data on
 Windows: `pip install tzdata`.
+
+## Try it before your own data
+
+`sample/kwickwrapped-sample.json` is a whole data file of made-up accounts
+watching made-up titles. To see the plugin working with it:
+
+1. Make a Jellyfin user named `sample`.
+2. Upload `sample/kwickwrapped-sample.json` on the plugin's page (**Or
+   Upload A File Instead**).
+3. Sign in as `sample` and open `/KwickWrapped/Web/`.
+
+To look at the cards with no Jellyfin at all, serve this folder
+(`python -m http.server 8000`) and open
+`http://localhost:8000/web/preview.html`.
+
+The sample is also the reference for the file's shape, if you want to make
+one from some other record.
 
 ## What has been tested, and what has not
 
 Tested, on Jellyfin 12.4:
 
-- The plugin's own checks (`python tool/test_plugin.py`, 133 of them).
-- On a real Jellyfin 12.4 test server: installing from a repository address,
-  the settings page and both uploads, the cards page in a desktop browser,
-  the TV library showing for an ordinary member, a member's own video
-  playing in the web player, restarts, and the Android TV message (with a
-  stand-in for the app, not a real television).
+- The plugin's own checks (`python tool/test_plugin.py --sample`, 178 of
+  them).
+- **The plugin's sums against the tool's.** The same plays were handed to
+  both, and every account's year had to come out identical: on the made-up
+  sample (about 10,000 plays) and on one real server's whole year of plays.
+  They matched for every account.
+- On a real Jellyfin 12.4 test server with made-up videos: the plugin writing
+  plays down as a test member played things (through an app that reports in
+  as it plays, and one that only says start and stop); a play still running
+  when Jellyfin was shut down; Work It Out Now, the other buttons and the
+  settings on the plugin's page, at desktop and phone width; the nightly
+  task; filling in the past from Jellyfin's own memory, and from a Playback
+  Reporting record; a member's cards and home-screen button from the
+  plugin's own count; and the TV videos made from the downloaded data file.
+- From earlier versions, also on a test server: installing from a repository
+  address, both uploads, the TV library showing for an ordinary member, a
+  member's own video playing in the web player, restarts, and the Android TV
+  message (with a stand-in for the app, not a real television).
 - The cards in desktop and phone browsers.
 
 Not tested:
 
+- **A record written by the real Playback Reporting plugin.** The test used a
+  record we wrote ourselves to that plugin's layout, taken from its source
+  code. How it stores music in particular is a best guess.
+- **The plugin's own counting on a Linux or Docker Jellyfin.** The test
+  server ran on Windows.
+- How long the catch-up from Jellyfin's own memory takes on a big server
+  with a large library. It ran in a blink on the small test one.
+- Pausing and music, on a running server (pausing is covered on the test
+  bench only).
 - **Any real TV app.** The TV recap was built against how those apps ask
   Jellyfin for a video, and checked with the web player and with requests
   made the way a TV app makes them. Nobody has yet pressed play on a real
@@ -308,7 +364,9 @@ You only need this if you change the plugin's code or the cards.
   `"plugin_repo_url"` (your own web address) or `"github_repo"`
   (`"you/your-fork"`) in `config.json` so the manifest points at where you
   will put the zip.
-- `python tool/test_plugin.py` runs the built plugin on the test bench.
+- `python tool/test_plugin.py --sample` runs the built plugin on the test
+  bench. Part of it hands the same made-up plays to the tool and to the
+  plugin and checks that both work out the same year for every account.
 - `python tool/make_sample.py` writes the made-up sample again.
 
 Raise the version in the plugin's `.csproj` (both lines) for every change
@@ -318,4 +376,5 @@ you publish, or Jellyfin will not see it as an update.
 
 GPL-3.0. See [LICENSE](LICENSE).
 
-KwickWrapped is not part of, or endorsed by, Jellyfin or Tracearr.
+KwickWrapped is not part of, or endorsed by, Jellyfin, Tracearr or the
+Playback Reporting plugin.

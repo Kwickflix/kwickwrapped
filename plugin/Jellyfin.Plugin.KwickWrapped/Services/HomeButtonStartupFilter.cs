@@ -42,6 +42,13 @@ public sealed class HomeButtonStartupFilter : IStartupFilter
             return false;
         }
 
+        // The plugin's own cards page (/KwickWrapped/Web/) also ends in "/web/": it is not
+        // Jellyfin's page and needs no button.
+        if (path.Contains("/KwickWrapped/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         // EndsWith so a base address such as /jellyfin/web/ is matched too.
         return path.EndsWith("/web/index.html", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/web/", StringComparison.OrdinalIgnoreCase)

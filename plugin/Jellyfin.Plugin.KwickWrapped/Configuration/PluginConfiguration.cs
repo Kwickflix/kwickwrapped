@@ -6,6 +6,37 @@ namespace Jellyfin.Plugin.KwickWrapped.Configuration;
 public class PluginConfiguration : BasePluginConfiguration
 {
     /// <summary>
+    /// Where the numbers come from: "count" = this plugin's own count of what members watched,
+    /// "upload" = a data file made by the tool and uploaded, "auto" = the uploaded file when
+    /// there is one, else the plugin's own count. (Added in 1.2.0.0.)
+    /// </summary>
+    public string Source { get; set; } = "auto";
+
+    /// <summary>Write down each play as it happens, so the year can be worked out here.</summary>
+    public bool CountPlays { get; set; } = true;
+
+    /// <summary>
+    /// Work the year out again each night through December and January (only when the numbers
+    /// come from this plugin's own count).
+    /// </summary>
+    public bool BuildNightly { get; set; } = true;
+
+    /// <summary>An account under this many hours for the year gets the short "not much this year" card.</summary>
+    public int MinHours { get; set; } = 5;
+
+    /// <summary>...and so does one with fewer plays than this.</summary>
+    public int MinPlays { get; set; } = 10;
+
+    /// <summary>
+    /// The time zone the year and each day are counted in, such as America/Chicago. Empty = the
+    /// server's own (a Jellyfin in Docker is often on UTC unless it was told otherwise).
+    /// </summary>
+    public string TimeZone { get; set; } = string.Empty;
+
+    /// <summary>Shows and movies left out of everyone's year, one title per line.</summary>
+    public string ExcludeTitles { get; set; } = string.Empty;
+
+    /// <summary>
     /// Show the "Your KwickWrapped" button on Jellyfin's home screen (web and the phone apps).
     /// Off by default: with it off the plugin never touches Jellyfin's own pages, and members
     /// can still open their Wrapped at /KwickWrapped/Web/.

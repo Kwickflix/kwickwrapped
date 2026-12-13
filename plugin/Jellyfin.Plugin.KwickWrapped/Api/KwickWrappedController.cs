@@ -19,6 +19,10 @@ namespace Jellyfin.Plugin.KwickWrapped.Api;
 ///   GET  /KwickWrapped/Me        the signed-in member's own Wrapped (sign-in required)
 ///   GET  /KwickWrapped/Status    what is loaded (administrators only)
 ///   POST /KwickWrapped/Data      upload this year's data file (administrators only)
+///   GET  /KwickWrapped/Data      download the data file in use (administrators only)
+///   DELETE /KwickWrapped/Data    take the uploaded file away again (administrators only)
+///   GET  /KwickWrapped/Count/Status  where the plugin's own counting stands (administrators only)
+///   POST /KwickWrapped/Count/Build   work the year out now from the plays counted here (administrators only)
 ///   POST /KwickWrapped/Event     the cards saying what the signed-in member did (opened, how far, saved)
 ///   GET  /KwickWrapped/Stats     how many members have looked, and the Stats Key (administrators only)
 ///   GET  /KwickWrapped/StatsFeed the counts for a companion site's page (needs the Stats Key, no sign-in)
@@ -54,8 +58,9 @@ public class KwickWrappedController : ControllerBase
     private readonly TvStore _tv;
     private readonly TvService _tvService;
     private readonly IServerApplicationHost _host;
+    private readonly BuildService _build;
 
-    public KwickWrappedController(WrappedStore store, StatsStore stats, IUserManager users, TvStore tv, TvService tvService, IServerApplicationHost host)
+    public KwickWrappedController(WrappedStore store, StatsStore stats, IUserManager users, TvStore tv, TvService tvService, IServerApplicationHost host, BuildService build)
     {
         _store = store;
         _stats = stats;
@@ -63,6 +68,64 @@ public class KwickWrappedController : ControllerBase
         _tv = tv;
         _tvService = tvService;
         _host = host;
+        _build = build;
+    }
+
+    /// <summary>Where this plugin's own counting stands (counts and dates only).</summary>
+    [HttpGet("Count/Status")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult GetCountStatus()
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(_build.Status());
+    }
+
+    /// <summary>
+    /// Work the year out now from the plays counted here. It carries on in the background; the
+    /// page asks Count/Status how it is going. "past=again" also looks afresh at what was watched
+    /// before the plugin was installed.
+    /// </summary>
+    [HttpPost("Count/Build")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult PostCountBuild([FromQuery] int year, [FromQuery] string? past)
+    {
+        var zone = BuildService.Zone(Plugin.Instance?.Configuration, out _);
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone);
+        if (year == 0)
+        {
+            year = BuildService.SeasonYear(now);
+        }
+
+        if (year < 2020 || year > now.Year)
+        {
+            return BadRequest(new { message = "That year cannot be worked out." });
+        }
+
+        if (!_build.Start(year, string.Equals(past, "again", StringComparison.OrdinalIgnoreCase)))
+        {
+            return BadRequest(new { message = "It is already being worked out. Give it a moment." });
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(_build.Status());
+    }
+
+    /// <summary>
+    /// The whole data file members are being shown from, for an administrator to keep or to
+    /// make the TV recap videos from with the tool. It holds every account's numbers.
+    /// </summary>
+    [HttpGet("Data")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult Download()
+    {
+        var text = _store.Whole();
+        if (text is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return File(Encoding.UTF8.GetBytes(text), "application/json", "kwickwrapped-" + (_store.Year() ?? 0) + "-jellyfin.json");
     }
 
     [HttpGet("Me")]
@@ -124,6 +187,20 @@ public class KwickWrappedController : ControllerBase
 
         // A new file can be for a new year: have the TV library catch up.
         _tvService.Queue(TimeSpan.FromSeconds(1));
+        return Content(_store.Status(), "application/json; charset=utf-8");
+    }
+
+    /// <summary>
+    /// Takes the uploaded file away. With the source left on automatic, members are then shown
+    /// the year worked out on this server (once it has been worked out).
+    /// </summary>
+    [HttpDelete("Data")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult RemoveUpload()
+    {
+        _store.RemoveUploaded();
+        _tvService.Queue(TimeSpan.FromSeconds(1));
+        Response.Headers.CacheControl = "no-store";
         return Content(_store.Status(), "application/json; charset=utf-8");
     }
 

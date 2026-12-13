@@ -8,15 +8,26 @@
 <!-- The KwickWrapped page in Jellyfin's dashboard (Dashboard > Plugins > KwickWrapped).
      Jellyfin serves this page's HTML to anyone who asks for it, so it must never contain data:
      everything shown is fetched after the page opens, with the administrator's own sign-in. -->
-<div id="KwickWrappedConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+<div id="KwickWrappedConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox,emby-select,emby-textarea">
     <div data-role="content">
         <div class="content-primary">
             <h2>KwickWrapped</h2>
             <p>Each member's year in review. Members open it at <b><span id="kwwLink"></span></b></p>
 
             <div class="verticalSection">
-                <h3>What Is Loaded</h3>
+                <h3>What Members See</h3>
                 <p id="kwwStatus">Checking&hellip;</p>
+            </div>
+
+            <div class="verticalSection">
+                <h3>Counting On This Server</h3>
+                <p class="fieldDescription">This plugin writes down what members watch as they watch it, and works each member's year out from that. Nothing else needs installing and there is no file to upload.</p>
+                <p id="kwwCount">Checking&hellip;</p>
+                <button is="emby-button" type="button" id="kwwBuild" class="raised button-submit block emby-button"><span id="kwwBuildWord">Work It Out Now</span></button>
+                <p id="kwwBuildNote"></p>
+                <button is="emby-button" type="button" id="kwwPast" class="raised emby-button"><span>Look At The Past Again</span></button>
+                <button is="emby-button" type="button" id="kwwDownload" class="raised emby-button"><span>Download The Data File</span></button>
+                <div class="fieldDescription" style="margin-top:.6em">Look At The Past Again re-reads the part of the year from before this plugin was installed (worth doing if you have since added the Playback Reporting plugin's record, or fixed a library). The data file is only needed for the TV recap videos, which the KwickWrapped tool makes on a computer.</div>
             </div>
 
             <div class="verticalSection">
@@ -32,11 +43,12 @@
             </div>
 
             <div class="verticalSection">
-                <h3>Upload This Year's File</h3>
-                <p class="fieldDescription">The file is made by the KwickWrapped tool from your Tracearr history (kwickwrapped-YEAR-jellyfin.json; the project's README has the steps). Uploading a new one replaces the old one.</p>
+                <h3>Or Upload A File Instead</h3>
+                <p class="fieldDescription">Only if you would rather make the numbers yourself: the KwickWrapped tool makes this file from your Tracearr history (kwickwrapped-YEAR-jellyfin.json; the project's README has the steps). Once a file is uploaded, members are shown it instead of this plugin's own count, unless Settings below says otherwise. Uploading a new one replaces the old one.</p>
                 <input type="file" id="kwwFile" accept=".json,application/json" />
                 <button is="emby-button" type="button" id="kwwUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload File</span></button>
                 <p id="kwwUploadNote"></p>
+                <button is="emby-button" type="button" id="kwwRemoveUpload" class="raised emby-button" style="display:none"><span>Remove The Uploaded File</span></button>
             </div>
 
             <div class="verticalSection">
@@ -60,6 +72,48 @@
                         </label>
                         <div class="fieldDescription checkboxFieldDescription">Web browsers and the phone apps only. TV apps cannot show it (see On TVs above). Leave this off until you have opened the member page yourself and it looks right.</div>
                     </div>
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="Source">Where The Numbers Come From</label>
+                        <select is="emby-select" id="Source" name="Source" class="emby-select-withcolor emby-select">
+                            <option value="auto">Automatic: an uploaded file if there is one, else this plugin's own count</option>
+                            <option value="count">This plugin's own count</option>
+                            <option value="upload">The uploaded file</option>
+                        </select>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="CountPlays" name="CountPlays" type="checkbox" is="emby-checkbox" />
+                            <span>Count What Members Watch</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Writes one line per play into Jellyfin's data folder (who, what, when, how long, which app). It stays on this server. Leave it on even if you upload a file, so next year can be worked out here.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="BuildNightly" name="BuildNightly" type="checkbox" is="emby-checkbox" />
+                            <span>Work It Out Again Every Night In December And January</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">So the cards keep up with what members watch. Only when the numbers come from this plugin's own count. It is the task "Work Out KwickWrapped" under Scheduled Tasks, where its time can be changed.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinHours">Hours Needed For A Full Wrapped</label>
+                        <input id="MinHours" name="MinHours" type="number" is="emby-input" min="0" max="1000" step="1" />
+                        <div class="fieldDescription">An account that watched less than this in the year gets one short card instead.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MinPlays">Plays Needed For A Full Wrapped</label>
+                        <input id="MinPlays" name="MinPlays" type="number" is="emby-input" min="0" max="10000" step="1" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TimeZone">Time Zone</label>
+                        <input id="TimeZone" name="TimeZone" type="text" is="emby-input" maxlength="60" placeholder="The server's own" autocomplete="off" />
+                        <div class="fieldDescription" id="kwwZoneNote">The time zone days and the year are counted in, such as America/Chicago or Europe/London. Leave empty to use the server's own.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="textareaLabel" for="ExcludeTitles">Titles To Leave Out</label>
+                        <textarea id="ExcludeTitles" name="ExcludeTitles" is="emby-textarea" class="textarea-mono emby-textarea" rows="3" style="width:100%"></textarea>
+                        <div class="fieldDescription">Shows or movies left out of everyone's year, one title per line, spelled as in the library.</div>
+                    </div>
+                    <div class="fieldDescription" style="margin-bottom:1.5em;">The six settings above apply to this plugin's own count. After changing them, save and press Work It Out Now.</div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label class="emby-checkbox-label">
                             <input id="ShowOnTv" name="ShowOnTv" type="checkbox" is="emby-checkbox" />
@@ -122,16 +176,125 @@
             var $ = function (id) { return page.querySelector('#' + id); };
             var auth = function () { return 'MediaBrowser Token="' + ApiClient.accessToken() + '"'; };
 
+            var shown = null;      // what members are being shown now (the last status read)
             function showStatus(s) {
                 var el = $('kwwStatus');
-                if (!s || !s.loaded) { el.textContent = 'Nothing is loaded yet. Upload this year\'s file below.'; return; }
-                el.textContent = s.year + ' is loaded: ' + s.accounts + (s.accounts === 1 ? ' account, ' : ' accounts, ') + s.fullWrapped + ' with a full Wrapped. Covers through '
-                    + (s.through || 'unknown') + '. Uploaded ' + (s.uploaded ? new Date(s.uploaded).toLocaleString() : 'unknown') + '.';
+                if (!s) { el.textContent = 'Could not read the status.'; return; }
+                shown = s;
+                $('kwwRemoveUpload').style.display = s.hasUpload ? '' : 'none';
+                var here = s.source === 'count';
+                if (!s.loaded) {
+                    el.textContent = here
+                        ? 'Nothing yet. Press Work It Out Now below and members will have their year a moment later.'
+                        : 'Nothing yet: Settings says to use an uploaded file, and none has been uploaded.';
+                    return;
+                }
+                var when = s.uploaded ? new Date(s.uploaded).toLocaleString() : 'unknown';
+                el.textContent = s.year + ' is ready: ' + s.accounts + (s.accounts === 1 ? ' account, ' : ' accounts, ') + s.fullWrapped + ' with a full Wrapped. Covers through '
+                    + (s.through || 'unknown') + '. ' + (here ? 'Worked out on this server from what this plugin counted, ' + when + '.' : 'From the file you uploaded, ' + when + '.')
+                    + (!here && s.hasBuilt ? ' (This plugin\'s own count is kept too; choose it under Settings to show that instead.)' : '')
+                    + (here && s.hasUpload ? ' (An uploaded file is kept too; choose it under Settings to show that instead.)' : '');
             }
             function loadStatus() {
-                ApiClient.fetch({ url: ApiClient.getUrl('KwickWrapped/Status'), type: 'GET', dataType: 'json' })
-                    .then(showStatus, function () { $('kwwStatus').textContent = 'Could not read the status.'; });
+                return fetch(ApiClient.getUrl('KwickWrapped/Status'), { headers: { Authorization: auth() }, cache: 'no-store' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(showStatus, function () { showStatus(null); });
             }
+
+            // ---------------------------------------------------------------- counting on this server
+            var countTimer = null, counting = null;
+            function confirmThen(question, title, go) {
+                if (window.Dashboard && typeof Dashboard.confirm === 'function') { Dashboard.confirm(question, title, function (yes) { if (yes) { go(); } }); }
+                else if (window.confirm(question)) { go(); }
+            }
+            function showCount(c) {
+                var el = $('kwwCount');
+                if (!c) { el.textContent = 'Could not read how the counting stands.'; return; }
+                counting = c;
+                var t = c.counting
+                    ? 'Counting since ' + new Date(c.since).toLocaleDateString() + ': ' + c.counted + (c.counted === 1 ? ' play' : ' plays') + ' so far for ' + c.year
+                        + (c.watching ? ', and ' + c.watching + ' playing right now' : '') + '. '
+                    : 'Counting is switched off (Settings, below), so nothing new is being written down. ';
+                if (c.pastSource === 'none') {
+                    t += 'It was already counting when ' + c.year + ' began, so the whole year is its own count. ';
+                } else if (c.pastSource === 'reporting') {
+                    t += 'For the part of ' + c.year + ' before that, it used the Playback Reporting plugin\'s record (' + c.pastPlays + ' plays). ';
+                } else if (c.pastSource === 'memory') {
+                    t += 'For the part of ' + c.year + ' before that, it used Jellyfin\'s own memory of what each member last played (' + c.pastPlays
+                        + ' plays). That part is rougher: Jellyfin only remembers the last time each thing was played, not every time, and not on what. ';
+                } else {
+                    t += 'The part of ' + c.year + ' before that is filled in the first time the year is worked out, from '
+                        + (c.reporting ? 'the Playback Reporting plugin\'s record.' : 'Jellyfin\'s own memory of what each member last played.') + ' ';
+                }
+                if (c.last) { t += 'Last worked out ' + new Date(c.last).toLocaleString() + '. '; }
+                el.textContent = t;
+                $('kwwZoneNote').textContent = 'The time zone days and the year are counted in, such as America/Chicago or Europe/London. Leave empty to use the server\'s own. '
+                    + (c.zoneUnderstood ? 'In use now: ' + c.zone + '.' : 'The one typed here was not understood, so the server\'s own (' + c.zone + ') is in use.');
+                var note = $('kwwBuildNote');
+                if (c.running) {
+                    note.textContent = (c.step || 'Working') + '… ' + Math.round((c.done || 0) * 100) + '%. You can leave this page; it carries on.';
+                    if (!countTimer) { countTimer = setInterval(loadCount, 1500); }
+                } else if (countTimer) {
+                    clearInterval(countTimer); countTimer = null;
+                    note.textContent = c.problem || 'Done.';
+                    loadStatus(); loadViews(); loadTv();
+                } else if (c.problem) {
+                    note.textContent = c.problem;
+                }
+            }
+            function loadCount() {
+                return fetch(ApiClient.getUrl('KwickWrapped/Count/Status'), { headers: { Authorization: auth() }, cache: 'no-store' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (c) { showCount(c); return c; }, function () { showCount(null); return null; });
+            }
+            function workOut(pastAgain) {
+                var note = $('kwwBuildNote');
+                note.textContent = 'Starting…';
+                fetch(ApiClient.getUrl('KwickWrapped/Count/Build') + (pastAgain ? '?past=again' : ''), { method: 'POST', headers: { Authorization: auth() } })
+                    .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }, function () { return { ok: r.ok, body: null }; }); })
+                    .then(function (res) {
+                        if (!res.ok) { note.textContent = (res.body && res.body.message) || 'It could not be started.'; return; }
+                        if (!countTimer) { countTimer = setInterval(loadCount, 1500); }
+                        showCount(res.body);
+                    }, function () { note.textContent = 'It could not be started: the connection failed.'; });
+            }
+            // Working out a new year replaces the finished one members have been looking at: ask first.
+            function askWorkOut(pastAgain) {
+                var old = shown && shown.loaded && shown.hasBuilt && shown.source === 'count' && counting && shown.year !== counting.year;
+                if (!old) { workOut(pastAgain); return; }
+                confirmThen('Members are being shown ' + shown.year + ' now. Working out ' + counting.year + ' replaces it with ' + counting.year
+                    + ' so far, and ' + shown.year + ' cannot be brought back from here. (Download The Data File first if you want to keep it.)',
+                    'Work Out ' + counting.year, function () { workOut(pastAgain); });
+            }
+            $('kwwBuild').addEventListener('click', function () { askWorkOut(false); });
+            $('kwwPast').addEventListener('click', function () { askWorkOut(true); });
+            $('kwwRemoveUpload').addEventListener('click', function () {
+                confirmThen('Remove the uploaded file from Jellyfin? Members are then shown the year this plugin worked out itself (press Work It Out Now if it has not been yet). The file on your own computer is not touched.',
+                    'Remove The Uploaded File', function () {
+                        $('kwwUploadNote').textContent = 'Removing…';
+                        fetch(ApiClient.getUrl('KwickWrapped/Data'), { method: 'DELETE', headers: { Authorization: auth() } })
+                            .then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (s) {
+                                $('kwwUploadNote').textContent = s ? 'Removed.' : 'Could not remove it.';
+                                if (s) { showStatus(s); loadViews(); loadTv(); }
+                            }, function () { $('kwwUploadNote').textContent = 'Could not remove it.'; });
+                    });
+            });
+            $('kwwDownload').addEventListener('click', function () {
+                var note = $('kwwBuildNote');
+                fetch(ApiClient.getUrl('KwickWrapped/Data'), { headers: { Authorization: auth() }, cache: 'no-store' }).then(function (r) {
+                    if (!r.ok) { note.textContent = 'There is no data file yet.'; return null; }
+                    var name = /filename="?([^";]+)/.exec(r.headers.get('Content-Disposition') || '');
+                    return r.blob().then(function (blob) {
+                        var a = document.createElement('a');
+                        a.href = URL.createObjectURL(blob);
+                        a.download = name ? name[1] : 'kwickwrapped-jellyfin.json';
+                        document.body.appendChild(a); a.click(); a.remove();
+                        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+                        note.textContent = 'Downloaded. It holds every account\'s numbers, so keep it to yourself.';
+                    });
+                }, function () { note.textContent = 'The download failed.'; });
+            });
 
             function loadViews() {
                 ApiClient.fetch({ url: ApiClient.getUrl('KwickWrapped/Stats'), type: 'GET', dataType: 'json' }).then(function (s) {
@@ -144,7 +307,7 @@
                     var site = s && s.shop
                         ? ' A companion site has read these counts, so members here get a share link.'
                         : ' No companion site has read these counts, so members here can share the picture but get no share link.';
-                    if (!s || !s.loaded) { el.textContent = 'Nothing to count until this year\'s file is uploaded.' + site; return; }
+                    if (!s || !s.loaded) { el.textContent = 'Nobody can look until the year has been worked out (or a file uploaded).' + site; return; }
                     el.textContent = s.viewers + (s.viewers === 1 ? ' member has' : ' members have') + ' opened their ' + s.year + ' Wrapped inside Jellyfin. '
                         + s.finished + ' got to the end, ' + s.saved + ' saved or shared the picture' + (s.tv ? ', ' + s.tv + ' watched the video' : '')
                         + '. Administrators are not counted.' + site;
@@ -163,7 +326,7 @@
             function megabytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB'; }
             function showTv(t) {
                 var el = $('kwwTvStatus');
-                if (!t || !t.loaded) { el.textContent = 'Upload this year\'s file first (above), then the videos.'; return; }
+                if (!t || !t.loaded) { el.textContent = 'The year has to be worked out (or a file uploaded) first, then the videos.'; return; }
                 var have = t.with + ' of ' + t.accounts + ' accounts have a video here (' + megabytes(t.bytes || 0) + ' in all). ';
                 if (!t.with && !t.everyone) { have = 'No videos are uploaded yet. '; }
                 else if (!t.everyone) { have += 'The video for everyone else (everyone.mp4) is missing, and it is needed. '; }
@@ -269,6 +432,13 @@
                 $('kwwLink').textContent = ApiClient.getUrl('KwickWrapped/Web/');
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     $('ShowButton').checked = !!config.ShowButton;
+                    $('Source').value = config.Source === 'count' || config.Source === 'upload' ? config.Source : 'auto';
+                    $('CountPlays').checked = config.CountPlays !== false;
+                    $('BuildNightly').checked = config.BuildNightly !== false;
+                    $('MinHours').value = config.MinHours == null ? 5 : config.MinHours;
+                    $('MinPlays').value = config.MinPlays == null ? 10 : config.MinPlays;
+                    $('TimeZone').value = config.TimeZone || '';
+                    $('ExcludeTitles').value = config.ExcludeTitles || '';
                     $('ShowOnTv').checked = !!config.ShowOnTv;
                     $('TvLibraryName').value = config.TvLibraryName || 'KwickWrapped';
                     $('TvForEveryone').checked = config.TvForEveryone !== false;
@@ -282,15 +452,24 @@
                     Dashboard.hideLoadingMsg();
                 });
                 loadStatus();
+                loadCount();
                 loadViews();
                 loadTv();
             });
+            page.addEventListener('pagehide', function () { if (countTimer) { clearInterval(countTimer); countTimer = null; } });
 
             $('KwickWrappedConfigForm').addEventListener('submit', function (e) {
                 e.preventDefault();
                 Dashboard.showLoadingMsg();
                 ApiClient.getPluginConfiguration(pluginId).then(function (config) {
                     config.ShowButton = $('ShowButton').checked;
+                    config.Source = $('Source').value || 'auto';
+                    config.CountPlays = $('CountPlays').checked;
+                    config.BuildNightly = $('BuildNightly').checked;
+                    config.MinHours = Math.max(0, parseInt($('MinHours').value, 10) || 0);
+                    config.MinPlays = Math.max(0, parseInt($('MinPlays').value, 10) || 0);
+                    config.TimeZone = ($('TimeZone').value || '').trim();
+                    config.ExcludeTitles = ($('ExcludeTitles').value || '').replace(/\r/g, '').trim();
                     config.ShowOnTv = $('ShowOnTv').checked;
                     config.TvLibraryName = ($('TvLibraryName').value || 'KwickWrapped').trim();
                     config.TvForEveryone = $('TvForEveryone').checked;
@@ -302,6 +481,8 @@
                     config.Forum = ($('Forum').value || '').trim();
                     ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
                         Dashboard.processPluginConfigurationUpdateResult(result);
+                        loadStatus();
+                        loadCount();
                         loadViews();
                         // The library is made (or taken away) a moment after the settings are saved.
                         $('kwwTvStatus').textContent = 'Saving…';

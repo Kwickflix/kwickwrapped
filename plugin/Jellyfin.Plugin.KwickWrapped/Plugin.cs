@@ -8,14 +8,16 @@ namespace Jellyfin.Plugin.KwickWrapped;
 
 /// <summary>
 /// KwickWrapped: each member's year in review, shown inside Jellyfin.
-/// The numbers are worked out elsewhere (by the KwickWrapped tool, from Tracearr's history) and
-/// uploaded as one data file; this plugin keeps that file and hands each signed-in member their
-/// own part of it, as cards in a browser and as a recap video on TVs.
+/// The numbers come from one of two places. Since 1.2.0.0 the plugin counts what members watch
+/// itself and works the year out on the server (nothing else needed). Or they are worked out
+/// elsewhere (by the KwickWrapped tool, from Tracearr's history) and uploaded as one data file.
+/// Either way this plugin hands each signed-in member their own part, as cards in a browser and
+/// as a recap video on TVs.
 /// </summary>
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     /// <summary>The version put on script and style addresses so browsers fetch fresh copies after an update.</summary>
-    public const string AssetVersion = "1.1.0";
+    public const string AssetVersion = "1.2.0";
 
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)

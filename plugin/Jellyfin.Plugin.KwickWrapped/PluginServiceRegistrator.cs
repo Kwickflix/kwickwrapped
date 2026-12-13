@@ -25,6 +25,14 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<TvStore>();
         serviceCollection.AddSingleton<TvService>();
         serviceCollection.AddHostedService(services => services.GetRequiredService<TvService>());
+        // Counting on this server (1.2.0.0): write each play down as it happens, fill in the part
+        // of the year from before the plugin was installed, and work the year out here.
+        serviceCollection.AddSingleton<PlayStore>();
+        serviceCollection.AddSingleton<PlayRecorder>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<PlayRecorder>());
+        serviceCollection.AddSingleton<PastPlays>();
+        serviceCollection.AddSingleton<BuildService>();
+
         serviceCollection.AddSingleton<TvPlaybackFilter>();
         serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<TvPlaybackFilter>());
     }

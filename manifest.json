@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.0.0",
+        "changelog": "Nothing else needed: the plugin now counts what members watch by itself and works each member's year out on the server. Install it, press Work It Out Now on its page and switch the button on. For the part of the year before it was installed it reads the Playback Reporting plugin's record if you have one, else Jellyfin's own memory of what each member last played. It works the year out again each night in December and January. Uploading a file made from Tracearr still works exactly as before.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Kwickflix/kwickwrapped/releases/download/v1.2.0.0/kwickwrapped_1.2.0.0.zip",
+        "checksum": "b603a6a03e337bc5de0ee9335bbd547c",
+        "timestamp": "2026-12-13T03:10:40Z"
+      },
+      {
         "version": "1.1.0.0",
         "changelog": "KwickWrapped on TVs: upload the recap videos the tool makes and switch on Show It On TVs, and members find a library with one video that plays each of them their own year. Share Your Wrapped: a Share button beside Save Picture (phone share sheet, copy the picture, your Discord, Telegram and forum, Facebook, X, WhatsApp, Reddit). The community links, the name and the site can be set on the plugin's page or carried in the data file. Counts who has opened their Wrapped, how far they got and who saved or shared it (never what anyone watched).",
         "targetAbi": "12.4.0.0",

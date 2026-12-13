@@ -2,7 +2,7 @@
 // server (Kestrel, 127.0.0.1 only) with stand-ins for Jellyfin's sign-in and user list.
 // It never prints an account name.
 //
-//   dotnet harness.dll <data file> <empty work folder> <folder with the master kwickwrapped.js/.css>
+//   dotnet harness.dll <data file> <empty work folder> <folder with the master kwickwrapped.js/.css> [folder from tool/parity.py]
 
 using System.IO.Compression;
 using System.Net;
@@ -13,6 +13,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Jellyfin.Plugin.KwickWrapped;
 using Jellyfin.Plugin.KwickWrapped.Data;
+using Jellyfin.Plugin.KwickWrapped.Services;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
@@ -34,6 +35,8 @@ if (args.Length < 3)
 var dataFile = args[0];
 var work = args[1];
 var master = args[2];
+// Optional: a folder holding one year of plays, and what the tool makes of them (tool/parity.py).
+var sameDir = args.Length > 3 ? args[3] : null;
 Directory.CreateDirectory(work);
 
 int pass = 0, fail = 0;
@@ -189,6 +192,8 @@ builder.Services.AddSingleton(host);
 builder.Services.AddSingleton(DispatchProxy.Create<ILibraryManager, NullStub>());
 builder.Services.AddSingleton(DispatchProxy.Create<ISessionManager, NullStub>());
 builder.Services.AddSingleton(DispatchProxy.Create<IFileSystem, NullStub>());
+// Counting on the server asks Jellyfin what each member has played; here Jellyfin remembers nothing.
+builder.Services.AddSingleton(DispatchProxy.Create<IUserDataManager, NullStub>());
 builder.Services.AddResponseCompression();
 builder.Services.AddControllers().AddApplicationPart(typeof(Plugin).Assembly);
 builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuth>("Test", null);
@@ -712,10 +717,366 @@ if (nameOnly is not null)
     Check("tv: clearing the year removes its videos", !Directory.Exists(tvDir) || !Directory.EnumerateFiles(tvDir).Any());
 }
 
+// ================================================================= PART 4: the plugin counting on its own (1.2.0.0)
+{
+    // ---- rounding, the way the tool (Python) does it
+    Check("count: numbers are rounded exactly as the tool rounds them",
+        WrappedBuilder.Round(0.05, 1) == 0.1m && WrappedBuilder.Round(0.15, 1) == 0.1m && WrappedBuilder.Round(0.25, 1) == 0.2m
+        && WrappedBuilder.Round(0.35, 1) == 0.3m && WrappedBuilder.Round(2.675, 2) == 2.67m && WrappedBuilder.Round(1.005, 2) == 1.0m
+        && WrappedBuilder.Round(0.125, 2) == 0.12m && WrappedBuilder.Round(123456.789, 1) == 123456.8m && WrappedBuilder.Round(0, 1) == 0m);
+
+    // ---- the kind of device
+    string? K(string? app, string? device) => Devices.Kind(app, device);
+    Check("count: the kind of device is told from the app and the device",
+        K("Jellyfin Web", "Chrome") == "Web Browser" && K("Jellyfin Android TV", "AFTMM") == "Fire TV" && K("Jellyfin Android TV", "SHIELD Android TV") == "Android TV"
+        && K("Jellyfin Roku", "Roku Ultra") == "Roku" && K("Jellyfin Mobile (iOS)", "iPhone") == "iPhone / iPad" && K("Jellyfin Android", "Pixel 8") == "Android Phone / Tablet"
+        && K("Jellyfin Web", "Samsung Smart TV") == "Samsung TV" && K("Jellyfin Web", "LG Smart TV") == "LG TV" && K("Swiftfin tvOS", "Living Room") == "Apple TV"
+        && K("Kodi", "Kodi (den)") == "Kodi" && K("Jellyfin Media Player", "DESKTOP-ABC") == "Computer",
+        $"{K("Jellyfin Web", "Chrome")} {K("Jellyfin Android TV", "AFTMM")} {K("Jellyfin Web", "LG Smart TV")} {K("Kodi", "Kodi (den)")}");
+    Check("count: an app the list does not know is shown by its own name, never the device's name",
+        K("Some New App", "Sam's Tablet") == "Some New App" && K(null, null) is null && K("", " ") is null);
+
+    // ---- adding up how long was watched
+    {
+        var t0 = new DateTime(2026, 7, 1, 20, 0, 0, DateTimeKind.Utc);
+        long Tk(double seconds) => (long)(seconds * TimeSpan.TicksPerSecond);
+        var c = new PlayClock(t0, 0, false);
+        c.Heard(t0.AddSeconds(10), Tk(10), false);
+        var a1 = c.Ms;                                                       // 10 s watched
+        c.Heard(t0.AddSeconds(20), Tk(20), true);                            // paused at 20 s
+        c.Heard(t0.AddMinutes(5), Tk(20), true);                             // still paused five minutes on
+        c.Heard(t0.AddMinutes(5).AddSeconds(10), Tk(20), false);             // pressed play
+        var a2 = c.Ms;                                                       // still 20 s
+        c.Heard(t0.AddMinutes(5).AddSeconds(20), Tk(30), false);             // 10 s more
+        c.Heard(t0.AddMinutes(5).AddSeconds(30), Tk(600), false);            // skipped ahead ten minutes in 10 s
+        var a3 = c.Ms;                                                       // 40 s
+        c.Heard(t0.AddHours(6), Tk(605), false);                             // the TV slept for hours; the video moved 5 s
+        var a4 = c.Ms;                                                       // 45 s
+        c.Heard(t0.AddHours(6).AddSeconds(10), Tk(300), false);              // rewound: the 10 s still went by
+        Check("count: time paused, a skip ahead and a sleeping TV add nothing; a rewind still counts",
+            a1 == 10_000 && a2 == 20_000 && a3 == 40_000 && a4 == 45_000 && c.Ms == 55_000, $"{a1} {a2} {a3} {a4} {c.Ms}");
+        var quiet = new PlayClock(t0, 0, false);
+        quiet.Heard(t0.AddMinutes(60), Tk(45 * 60), false);
+        Check("count: an app that only says start and stop is counted by how far the video moved", quiet.Ms == 45 * 60_000, quiet.Ms.ToString());
+    }
+
+    // ---- the plays files
+    {
+        var pp = DispatchProxy.Create<IApplicationPaths, PathsStub>();
+        ((PathsStub)(object)pp).Root = Path.Combine(work, "plays-only");
+        var ps = new PlayStore(pp, NullLogger<PlayStore>.Instance);
+        var since = ps.Since();
+        Check("plays: the moment counting began is kept, not reset", new PlayStore(pp, NullLogger<PlayStore>.Instance).Since() == since && ps.Since() == since);
+        var one = new Play
+        {
+            Start = new DateTime(2026, 3, 5, 1, 2, 3, 456, DateTimeKind.Utc), UserId = "0123456789abcdef0123456789abcdef", Name = "Someone", Kind = 'e',
+            Title = "A Show: \"Quoted\" & Ünïcode", Episode = "Pilot", Year = 2020, Ms = 1_500_000, Runtime = 1_800_000, Season = 1, Number = 2,
+            Client = "Jellyfin Web", Device = "Chrome", Img = "/Items/aa/Images/Primary", Id = "x1"
+        };
+        ps.Append(one);
+        ps.Append(new Play { Start = new DateTime(2025, 12, 31, 23, 0, 0, DateTimeKind.Utc), UserId = one.UserId, Name = "Someone", Kind = 'm', Title = "New Year's Eve Movie", Ms = 900_000 });
+        ps.Append(new Play { Start = new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc), UserId = one.UserId, Name = "Someone", Kind = 'm', Title = "Last Summer", Ms = 900_000 });
+        var back = ps.Read(2026);
+        var same = back.FirstOrDefault(p => p.Id == "x1");
+        Check("plays: a play comes back from the file exactly as it went in",
+            same is not null && same.Start == one.Start && same.UserId == one.UserId && same.Name == one.Name && same.Kind == 'e' && same.Title == one.Title && same.Episode == "Pilot"
+            && same.Year == 2020 && same.Ms == 1_500_000 && same.Runtime == 1_800_000 && same.Season == 1 && same.Number == 2 && same.Client == "Jellyfin Web"
+            && same.Device == "Chrome" && same.Img == one.Img && same.DeviceKind is null);
+        Check("plays: a year is read with the month either side of it, and nothing further away", back.Count == 2 && back.Any(p => p.Title == "New Year's Eve Movie") && ps.Counted(2026) == 1 && ps.Counted(2025) == 2);
+        File.AppendAllText(Path.Combine(work, "plays-only", "DataPath", "kwickwrapped", "plays", "plays-2026-03.jsonl"), "this line is damaged\n\n");
+        Check("plays: a damaged line is skipped, not fatal", ps.Read(2026).Count == 2);
+        Check("plays: nothing has been brought in from the past at first", ps.Past(2026) is null && ps.ReadPast(2026).Count == 0);
+        ps.SavePast(2026, "memory", "", new[] { one, one, one });
+        ps.SavePast(2026, "reporting", "", new[] { one });
+        Check("plays: plays brought in from the past are swapped as a whole, never added to", ps.ReadPast(2026).Count == 1 && ps.Past(2026) is { Source: "reporting", Plays: 1 });
+    }
+
+    // ---- working a year out, on a small made-up set
+    {
+        var ua = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        var ub = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        var plays = new List<Play>();
+        var day = new DateTime(2026, 7, 1, 18, 0, 0, DateTimeKind.Utc);
+        for (var i = 0; i < 12; i++)
+        {
+            // twelve half-hour episodes for A: four a day over three days, in a browser
+            plays.Add(new Play
+            {
+                Start = day.AddDays(i / 4).AddMinutes(31 * (i % 4)), UserId = ua, Name = "Old Name", Kind = 'e', Title = "Show One", Episode = "Episode " + (i + 1),
+                Season = 1, Number = i + 1, Ms = 1_800_000, Runtime = 1_800_000, Client = "Jellyfin Web", Device = "Firefox", Img = "/Items/11/Images/Primary", Id = "a" + i
+            });
+        }
+
+        plays.Add(new Play { Start = day.AddDays(5), UserId = ua, Name = "Old Name", Kind = 'm', Title = "A Movie", Year = 1999, Ms = 5_400_000, Runtime = 5_400_000, Client = "Jellyfin Roku", Device = "Roku", Img = "/Items/22/Images/Primary", Id = "am" });
+        plays.Add(new Play { Start = day.AddDays(5), UserId = ua, Name = "Old Name", Kind = 'm', Title = "A Movie", Year = 1999, Ms = 5_400_000, Runtime = 5_400_000, Client = "Jellyfin Roku", Device = "Roku", Id = "am" });      // the same play twice
+        plays.Add(new Play { Start = day.AddDays(6), UserId = ua, Name = "Old Name", Kind = 'm', Title = "Wrong Thing", Ms = 60_000, Runtime = 5_400_000, Id = "short" });                                                       // under two minutes
+        plays.Add(new Play { Start = day.AddDays(6), UserId = ua, Name = "Old Name", Kind = 'm', Title = "Left Out", Ms = 3_600_000, Id = "skip" });                                                                           // an excluded title
+        plays.Add(new Play { Start = day.AddDays(6), UserId = ua, Name = "Old Name", Kind = 'm', Title = "Your KwickWrapped 2026", Ms = 3_600_000, Id = "recap" });                                                             // the recap video itself
+        plays.Add(new Play { Start = new DateTime(2025, 7, 1, 0, 0, 0, DateTimeKind.Utc), UserId = ua, Name = "Old Name", Kind = 'm', Title = "Last Year", Ms = 3_600_000, Id = "old" });
+        plays.Add(new Play { Start = day.AddDays(7), UserId = ua, Name = "Old Name", Kind = 'm', Title = "Too Long", Ms = 99_000_000, Runtime = 6_000_000, Id = "long" });                                                    // longer than the movie itself
+        plays.Add(new Play { Start = day, UserId = ub, Name = "Bee", Kind = 'e', Title = "Show One", Episode = "Episode 1", Season = 1, Number = 1, Ms = 1_200_000, Runtime = 1_800_000, Id = "b1" });
+
+        var opts = new BuildOptions
+        {
+            Year = 2026, Server = "Bench", Zone = TimeZoneInfo.Utc, ExcludeTitles = new[] { " left out " }, Built = "2026-12-31T00:00:00",
+            NameOf = id => id == ua ? "New Name" : null
+        };
+        var result = WrappedBuilder.Build(plays, opts);
+        using var built = JsonDocument.Parse(result.Json);
+        var bu = built.RootElement.GetProperty("users");
+        Check("build: accounts are filed under the name they go by today, in small letters", bu.TryGetProperty("new name", out _) && bu.TryGetProperty("bee", out _) && result.Accounts == 2 && result.Full == 1);
+        var A = bu.GetProperty("new name");
+        var B = bu.GetProperty("bee");
+        // 12 episodes x 30 min + a 90 min movie + a movie cut to 1.1 x its 100 minutes = 6 + 1.5 + 1.8333 hours
+        Check("build: hours leave out the double, the too-short, the excluded, the recap video and last year; an over-long play is cut to the movie's length",
+            A.GetProperty("hours").GetDecimal() == 9.3m && A.GetProperty("plays").GetInt32() == 14 && A.GetProperty("enough").GetBoolean() && result.Kept == 15,
+            $"{A.GetProperty("hours").GetRawText()} hours, {A.GetProperty("plays").GetRawText()} plays, kept {result.Kept}");
+        var show = A.GetProperty("top_shows")[0];
+        Check("build: the top show, its episodes, its hours and its picture",
+            show.GetProperty("title").GetString() == "Show One" && show.GetProperty("episodes").GetInt32() == 12 && show.GetProperty("hours").GetDecimal() == 6.0m
+            && show.GetProperty("img").GetString() == "/Items/11/Images/Primary" && A.GetProperty("counts").GetProperty("movies").GetInt32() == 2);
+        Check("build: the biggest day, the streak and the first thing watched",
+            A.GetProperty("binge").GetProperty("date").GetString() == "2026-07-01" && A.GetProperty("binge").GetProperty("episodes").GetInt32() == 4
+            && A.GetProperty("streak").GetProperty("days").GetInt32() == 3 && A.GetProperty("first").GetProperty("title").GetString() == "Show One"
+            && A.GetProperty("days_active").GetInt32() == 5 && A.GetProperty("top_month").GetInt32() == 7, A.GetProperty("binge").GetRawText() + A.GetProperty("streak").GetRawText());
+        var dev = A.GetProperty("devices");
+        Check("build: where they watch is the kind of device and a share, never a device's name",
+            dev.GetArrayLength() == 2 && dev[0].GetProperty("name").GetString() == "Web Browser" && dev[0].GetProperty("pct").GetInt32() == 80 && dev[1].GetProperty("name").GetString() == "Roku"
+            && !result.Json.Contains("Firefox"), dev.GetRawText());
+        Check("build: every account carries its Jellyfin id, so a rename never loses it", A.GetProperty("uid").GetString() == ua && B.GetProperty("uid").GetString() == ub);
+        Check("build: an account with little watched gets the short card and nothing more",
+            !B.GetProperty("enough").GetBoolean() && B.GetProperty("hours").GetDecimal() == 0.3m && B.EnumerateObject().Select(p => p.Name).OrderBy(n => n).SequenceEqual(new[] { "enough", "hours", "plays", "server", "uid", "v", "year" }));
+        Check("build: the file holds no member count anywhere", !result.Json.Contains("\"of\"") && !result.Json.Contains("\"members\"") && !result.Json.Contains("\"fans\"") && A.TryGetProperty("rank", out var rk) && rk.GetInt32() == 1 && !A.TryGetProperty("top_pct", out _));
+        bool Refused(string json)
+        {
+            try { WrappedBuilder.NoCounts(json); return false; }
+            catch (InvalidDataException) { return true; }
+        }
+
+        Check("build: a file that would give a member count away is refused",
+            Refused("{\"community\":{\"members\":5},\"users\":{}}") && Refused("{\"community\":{},\"users\":{\"a\":{\"top_shows\":[{\"fans\":3}]}}}")
+            && Refused("{\"community\":{},\"users\":{\"a\":{\"rank\":3,\"top_pct\":9}}}") && Refused("{\"community\":{},\"users\":{\"a\":{\"rank\":11}}}") && !Refused(result.Json));
+
+        // the year is counted in the chosen time zone: 3 AM UTC on January 1 is still last year in Chicago
+        var edge = Enumerable.Range(0, 12).Select(i => new Play { Start = new DateTime(2026, 1, 1, 3, 0, 0, DateTimeKind.Utc).AddMinutes(i), UserId = ua, Name = "N", Kind = 'm', Title = "Midnight " + i, Ms = 1_800_000 }).ToList();
+        var inUtc = WrappedBuilder.Build(edge, new BuildOptions { Year = 2026, Zone = TimeZoneInfo.Utc });
+        var inChicago = WrappedBuilder.Build(edge, new BuildOptions { Year = 2026, Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago") });
+        Check("build: the year turns over at midnight in the chosen time zone", inUtc.Kept == 12 && inChicago.Kept == 0);
+    }
+
+    // ---- the months before the plugin was installed
+    {
+        var u = "cccccccccccccccccccccccccccccccc";
+        var t = new DateTime(2026, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+        var marks = new List<Play>();
+        for (var i = 0; i < 60; i++)
+        {
+            // a whole show ticked off as "played" within one minute
+            marks.Add(new Play { Start = t.AddSeconds(i), UserId = u, Name = "N", Kind = 'e', Title = "Ticked Off", Number = i, Ms = 2_400_000, Runtime = 2_400_000 });
+        }
+
+        marks.Add(new Play { Start = t.AddDays(1), UserId = u, Name = "N", Kind = 'e', Title = "Really Watched", Number = 1, Ms = 2_400_000, Runtime = 2_400_000 });
+        marks.Add(new Play { Start = t.AddDays(1).AddMinutes(41), UserId = u, Name = "N", Kind = 'e', Title = "Really Watched", Number = 2, Ms = 2_400_000, Runtime = 2_400_000 });
+        var from = PastPlays.FromMarks(marks);
+        Check("past: a season ticked off in one go counts as one episode, and real viewing is left alone",
+            from.Where(p => p.Title == "Ticked Off").Sum(p => p.Ms) == 59_000 + 2_400_000 && from.Where(p => p.Title == "Really Watched").Sum(p => p.Ms) == 4_800_000,
+            from.Where(p => p.Title == "Ticked Off").Sum(p => p.Ms).ToString());
+
+        // a row of the Playback Reporting plugin's record, for something no longer in the library
+        Play? Row(string type, string name, long seconds = 1500, string when = "2026-03-04 21:15:07.1234567") =>
+            PastPlays.FromReportingRow(when, u, "dddddddddddddddddddddddddddddddd", type, name, "Jellyfin Roku", "Roku Ultra", seconds, _ => null, _ => "Sam");
+        var ep = Row("Episode", "Some Show - s02e07 - The One - With A Dash");
+        var mv = Row("Movie", "Some Movie");
+        var au = Row("Audio", "An Artist - A Song (An Album)");
+        var local = DateTime.SpecifyKind(new DateTime(2026, 3, 4, 21, 15, 7).AddTicks(1234567), DateTimeKind.Local).ToUniversalTime();
+        Check("past: an episode in the Playback Reporting record is read (show, season, episode, length, when)",
+            ep is { Kind: 'e', Title: "Some Show", Season: 2, Number: 7, Ms: 1_500_000, Name: "Sam", Client: "Jellyfin Roku" } && ep.Episode == "The One - With A Dash" && ep.Start == local && ep.UserId == u,
+            ep is null ? "null" : $"{ep.Title} s{ep.Season}e{ep.Number} {ep.Start:o}");
+        Check("past: a movie and a track in that record are read", mv is { Kind: 'm', Title: "Some Movie" } && au is { Kind: 't', Title: "An Artist" });
+        Check("past: rows that are no play at all are left out", Row("Episode", "X", 0) is null && Row("Photo", "A Picture") is null && Row("Movie", "X", 60, "not a date") is null && Row("Movie", " ") is null);
+        Check("past: the same row read twice is the same play (so it is counted once)", Row("Movie", "Some Movie")!.Id == mv!.Id && Row("Movie", "Some Movie", 1500, "2026-03-05 10:00:00")!.Id != mv.Id);
+    }
+
+    // ---- which file members are shown: an uploaded one, or the plugin's own
+    {
+        var p4 = DispatchProxy.Create<IApplicationPaths, PathsStub>();
+        ((PathsStub)(object)p4).Root = Path.Combine(work, "two-files");
+        var mode = "auto";
+        var st = new WrappedStore(p4, NullLogger<WrappedStore>.Instance) { Mode = () => mode };
+        var mine = "{\"v\":1,\"year\":2031,\"server\":\"Counted Here\",\"users\":{\"zed\":{\"v\":1,\"enough\":false,\"hours\":1.0,\"plays\":2}}}";
+        Check("source: with nothing uploaded, the plugin's own count is what would be shown", st.Source() == "count" && st.Status().Contains("\"loaded\":false") && st.Whole() is null);
+        Check("source: what the plugin works out is checked like any data file", st.SaveBuilt("{\"v\":1,\"year\":2031,\"users\":{}}") is not null && st.SaveBuilt(mine) is null);
+        Check("source: the plugin's own count is now what members get", st.Year() == 2031 && st.For(Guid.Empty, "ZED", "B", "S") is not null && st.Status().Contains("\"source\":\"count\"") && st.Whole() == mine);
+        Check("source: an uploaded file takes over (auto)", (await st.SaveAsync(new MemoryStream(raw), CancellationToken.None)) is null && st.Source() == "upload" && st.Year() == Y && st.For(Guid.Empty, "zed", "B", "S") is null);
+        mode = "count";
+        Check("source: set to the plugin's own count, the uploaded file is kept but not shown", st.Source() == "count" && st.Year() == 2031 && st.Status().Contains("\"hasUpload\":true") && st.Status().Contains("\"hasBuilt\":true"));
+        mode = "upload";
+        Check("source: set to the uploaded file, that is what is shown", st.Source() == "upload" && st.Year() == Y);
+        mode = "auto";
+        Check("source: removing the uploaded file hands back to the plugin's own count, which is untouched",
+            st.RemoveUploaded() && st.Source() == "count" && st.Year() == 2031 && st.Whole() == mine && st.Status().Contains("\"hasUpload\":false") && !st.RemoveUploaded());
+    }
+
+    Check("count: removing the uploaded file is for administrators only",
+        (await Send(HttpMethod.Delete, "/KwickWrapped/Data")).R.StatusCode == HttpStatusCode.Unauthorized
+        && (await Send(HttpMethod.Delete, "/KwickWrapped/Data", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+        && Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Status", r => AsAdmin(r))).Body).Contains("\"hasUpload\":true"));
+
+    // ---- through the web addresses, on the running plugin
+    {
+        Check("count: where counting stands is for administrators only",
+            (await Send(HttpMethod.Get, "/KwickWrapped/Count/Status")).R.StatusCode == HttpStatusCode.Unauthorized
+            && (await Send(HttpMethod.Get, "/KwickWrapped/Count/Status", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+            && (await Send(HttpMethod.Post, "/KwickWrapped/Count/Build?year=" + Y, r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+            && (await Send(HttpMethod.Get, "/KwickWrapped/Data", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+            && (await Send(HttpMethod.Get, "/KwickWrapped/Data")).R.StatusCode == HttpStatusCode.Unauthorized);
+        var cs = Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Count/Status", r => AsAdmin(r))).Body);
+        // The status page counts "this season's" year; the data file here may be for another one.
+        var thisSeason = Y == (DateTime.Now.Month == 1 ? DateTime.Now.Year - 1 : DateTime.Now.Year);
+        Check("count: the plugin is counting from the start, with nothing worked out yet", cs.Contains("\"counting\":true") && cs.Contains("\"running\":false") && cs.Contains("\"counted\":0"), cs);
+        Check("count: a silly year is refused", (await Send(HttpMethod.Post, "/KwickWrapped/Count/Build?year=1999", r => AsAdmin(r))).R.StatusCode == HttpStatusCode.BadRequest);
+
+        // a member watches twelve things; the plugin writes them down (here the bench writes them, as the recorder would)
+        var watcher = Guid.NewGuid();
+        var wid = watcher.ToString("N");
+        var appPlays = app.Services.GetRequiredService<PlayStore>();
+        for (var i = 0; i < 12; i++)
+        {
+            appPlays.Append(new Play
+            {
+                Start = new DateTime(Y, 7, 1 + i, 19, 0, 0, DateTimeKind.Utc), UserId = wid, Name = "Bench Watcher", Kind = 'm', Title = "Bench Movie " + i, Year = 2000 + i,
+                Ms = 3_600_000, Runtime = 3_600_000, Client = "Jellyfin Web", Device = "Chrome", Img = "/Items/" + i.ToString("x32") + "/Images/Primary"
+            });
+        }
+
+        var userType = typeof(IUserManager).GetMethod("GetUserById", new[] { typeof(Guid) })!.ReturnType;
+        var fakeWatcher = Activator.CreateInstance(userType, "Bench Watcher", "a", "b");
+        ((UsersStub)(object)users).Lookup = id => id == watcher ? fakeWatcher : null;
+
+        var go = await Send(HttpMethod.Post, "/KwickWrapped/Count/Build?year=" + Y, r => AsAdmin(r));
+        var state = "";
+        for (var i = 0; i < 100; i++)
+        {
+            await Task.Delay(100);
+            state = Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Count/Status", r => AsAdmin(r))).Body);
+            if (state.Contains("\"running\":false")) { break; }
+        }
+
+        Check("count: an administrator can have the year worked out, and it finishes without a problem",
+            go.R.StatusCode == HttpStatusCode.OK && state.Contains("\"running\":false") && state.Contains("\"problem\":\"\"")
+            && (!thisSeason || (state.Contains("\"counted\":12") && state.Contains("\"pastSource\":\"memory\""))), state);
+        var st2 = Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Status", r => AsAdmin(r))).Body);
+        Check("count: an uploaded file is still what members see until the setting says otherwise", st2.Contains("\"source\":\"upload\"") && st2.Contains("\"hasBuilt\":true") && st2.Contains($"\"accounts\":{total}"), st2);
+
+        plugin.Configuration.Source = "count";
+        var st3 = Encoding.UTF8.GetString((await Send(HttpMethod.Get, "/KwickWrapped/Status", r => AsAdmin(r))).Body);
+        var mineNow = await Send(HttpMethod.Get, "/KwickWrapped/Me", r => AsUser(r, wid));
+        var mineText = Encoding.UTF8.GetString(mineNow.Body);
+        Check("count: switched to the plugin's own count, a member gets the year worked out here",
+            st3.Contains("\"source\":\"count\"") && st3.Contains("\"accounts\":1") && mineNow.R.StatusCode == HttpStatusCode.OK && mineText.Contains("\"plays\":12") && mineText.Contains("\"enough\":true")
+            && mineText.Contains("Bench Movie") && mineText.Contains("\"Web Browser\""), st3 + " / status " + (int)mineNow.R.StatusCode);
+        Check("count: a member the count has nothing for gets nothing", (await Send(HttpMethod.Get, "/KwickWrapped/Me", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.NotFound);
+        var whole = await Send(HttpMethod.Get, "/KwickWrapped/Data", r => AsAdmin(r));
+        Check("count: an administrator can download the data file in use", whole.R.StatusCode == HttpStatusCode.OK && Encoding.UTF8.GetString(whole.Body).Contains("\"bench watcher\"")
+            && (whole.R.Content.Headers.ContentDisposition?.FileName ?? "").Contains($"kwickwrapped-{Y}-jellyfin.json"));
+        plugin.Configuration.Source = "auto";
+        ((UsersStub)(object)users).Lookup = null;
+        var backTo = await Send(HttpMethod.Get, "/KwickWrapped/Me", r => AsUser(r, uidA!));
+        Check("count: switched back, members get the uploaded file again", backTo.R.StatusCode == HttpStatusCode.OK && JsonDocument.Parse(backTo.Body).RootElement.GetProperty("me").GetRawText() == blockA);
+    }
+
+    // ---- the same plays through the tool and through the plugin must give the same file
+    if (sameDir is not null && File.Exists(Path.Combine(sameDir, "plays.jsonl")))
+    {
+        using var about = JsonDocument.Parse(File.ReadAllText(Path.Combine(sameDir, "case.json")));
+        var c = about.RootElement;
+        var fed = File.ReadLines(Path.Combine(sameDir, "plays.jsonl")).Select(Play.FromLine).Where(p => p is not null).Select(p => p!).ToList();
+        var hostBlock = new Dictionary<string, string>();
+        foreach (var p in c.GetProperty("host").EnumerateObject()) { hostBlock[p.Name] = p.Value.GetString() ?? ""; }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var got = WrappedBuilder.Build(fed, new BuildOptions
+        {
+            Year = c.GetProperty("year").GetInt32(), Server = c.GetProperty("server").GetString()!, Zone = TimeZoneInfo.FindSystemTimeZoneById(c.GetProperty("zone").GetString()!),
+            MinPlaySeconds = c.GetProperty("min_play_seconds").GetInt32(), MinHours = c.GetProperty("min_hours").GetInt32(), MinPlays = c.GetProperty("min_plays").GetInt32(),
+            TopShows = c.GetProperty("top_shows").GetInt32(), TopMovies = c.GetProperty("top_movies").GetInt32(), FanMinutes = c.GetProperty("fan_minutes").GetInt32(),
+            ExcludeTitles = c.GetProperty("exclude_titles").EnumerateArray().Select(x => x.GetString() ?? "").ToArray(), Built = c.GetProperty("built").GetString(), Host = hostBlock
+        });
+        clock.Stop();
+        using var mineDoc = JsonDocument.Parse(got.Json);
+        using var toolDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(sameDir, "expected.json")));
+        var mineUsers = mineDoc.RootElement.GetProperty("users");
+        var toolUsers = toolDoc.RootElement.GetProperty("users");
+        int accounts = 0, identical = 0, n = 0;
+        var notes = new List<string>();
+        foreach (var u in toolUsers.EnumerateObject())
+        {
+            accounts++;
+            n++;
+            var d = mineUsers.TryGetProperty(u.Name, out var m) ? Diff(u.Value, m, "") : "the plugin has no such account";
+            if (d is null) { identical++; }
+            else if (notes.Count < 6) { notes.Add($"account #{n}: {d}"); }
+        }
+
+        var extra = mineUsers.EnumerateObject().Count() - accounts;
+        Console.WriteLine($"same-answer check: {fed.Count} plays, {accounts} accounts, worked out by the plugin in {clock.ElapsedMilliseconds} ms");
+        Check($"same answer: every account ({accounts}) is identical to what the tool works out from the same plays", identical == accounts && extra == 0 && accounts > 0,
+            $"{identical} of {accounts} identical, {extra} extra; " + string.Join(" | ", notes));
+        foreach (var part in new[] { "community", "settings", "through", "year", "server", "built", "v" })
+        {
+            var d = Diff(toolDoc.RootElement.GetProperty(part), mineDoc.RootElement.GetProperty(part), part);
+            if (part == "community" || d is not null) { Check($"same answer: the \"{part}\" part is identical", d is null, d ?? ""); }
+        }
+    }
+    else
+    {
+        Console.WriteLine("same-answer check: not run (no plays were handed over)");
+    }
+}
+
 await app.StopAsync();
 Console.WriteLine();
 Console.WriteLine($"{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;
+
+// Two pieces of JSON compared by meaning (5 and 5.0 are the same number; the order of names in an
+// object does not matter). Null when they are the same, else where they first differ.
+static string? Diff(JsonElement a, JsonElement b, string path)
+{
+    if (a.ValueKind == JsonValueKind.Number && b.ValueKind == JsonValueKind.Number)
+    {
+        return a.GetDecimal() == b.GetDecimal() ? null : $"{path}: {a.GetRawText()} (tool) vs {b.GetRawText()} (plugin)";
+    }
+
+    if (a.ValueKind != b.ValueKind)
+    {
+        return $"{path}: {a.ValueKind} (tool) vs {b.ValueKind} (plugin)";
+    }
+
+    switch (a.ValueKind)
+    {
+        case JsonValueKind.Object:
+            var mine = b.EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+            foreach (var p in a.EnumerateObject())
+            {
+                if (!mine.Remove(p.Name, out var other)) { return $"{path}/{p.Name}: only the tool has it"; }
+                if (Diff(p.Value, other, path + "/" + p.Name) is { } d) { return d; }
+            }
+
+            return mine.Count == 0 ? null : $"{path}/{mine.Keys.First()}: only the plugin has it";
+        case JsonValueKind.Array:
+            if (a.GetArrayLength() != b.GetArrayLength()) { return $"{path}: {a.GetArrayLength()} items (tool) vs {b.GetArrayLength()} (plugin)"; }
+            for (var i = 0; i < a.GetArrayLength(); i++)
+            {
+                if (Diff(a[i], b[i], $"{path}[{i}]") is { } d) { return d; }
+            }
+
+            return null;
+        case JsonValueKind.String:
+            return a.GetString() == b.GetString() ? null : $"{path}: \"{a.GetString()}\" (tool) vs \"{b.GetString()}\" (plugin)";
+        default:
+            return null;
+    }
+}
 
 // ---------------------------------------------------------------- stand-in classes
 public class PathsStub : DispatchProxy

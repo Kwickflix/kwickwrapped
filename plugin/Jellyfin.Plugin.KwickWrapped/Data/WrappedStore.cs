@@ -6,9 +6,13 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.KwickWrapped.Data;
 
 /// <summary>
-/// Keeps the uploaded data file and answers "what is this member's Wrapped?".
-/// The file lives in Jellyfin's data folder (data/kwickwrapped/data.json), NOT in the
-/// plugins folder: Jellyfin treats every folder under plugins/ as a plugin.
+/// Keeps the year's data file and answers "what is this member's Wrapped?".
+/// There can be two files, both in Jellyfin's data folder (data/kwickwrapped/, NOT the plugins
+/// folder: Jellyfin treats every folder under plugins/ as a plugin):
+///   data.json    one that was uploaded (made by the tool from Tracearr)
+///   built.json   one this plugin worked out itself from the plays it counted (1.2.0.0)
+/// Which one members are shown is the "Source" setting: "upload", "count", or "auto" (the
+/// uploaded one when there is one, else the plugin's own).
 /// </summary>
 public sealed class WrappedStore
 {
@@ -16,18 +20,86 @@ public sealed class WrappedStore
     public const long MaxBytes = 40_000_000;
 
     private readonly string _dir;
-    private readonly string _file;
+    private readonly string _uploaded;
+    private readonly string _built;
     private readonly ILogger<WrappedStore> _log;
     private readonly object _gate = new();
     private Loaded? _loaded;
     private DateTime _loadedStamp = DateTime.MinValue;
+    private string _loadedFile = string.Empty;
 
     public WrappedStore(IApplicationPaths paths, ILogger<WrappedStore> log)
     {
         _dir = Path.Combine(paths.DataPath, "kwickwrapped");
-        _file = Path.Combine(_dir, "data.json");
+        _uploaded = Path.Combine(_dir, "data.json");
+        _built = Path.Combine(_dir, "built.json");
         _log = log;
     }
+
+    /// <summary>What the "Source" setting says: "auto", "upload" or "count". The plugin's own setting unless a test sets it.</summary>
+    public Func<string> Mode { get; set; } = () => Plugin.Instance?.Configuration.Source ?? "auto";
+
+    /// <summary>Where the numbers members see come from right now: "upload" or "count".</summary>
+    public string Source()
+    {
+        var mode = (Mode() ?? string.Empty).Trim().ToLowerInvariant();
+        return mode switch
+        {
+            "upload" => "upload",
+            "count" => "count",
+            _ => File.Exists(_uploaded) ? "upload" : "count"
+        };
+    }
+
+    /// <summary>The whole file members are being shown from, for an administrator to download; null when there is none.</summary>
+    public string? Whole()
+    {
+        lock (_gate)
+        {
+            var file = _file;
+            try
+            {
+                return File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8).TrimStart('﻿') : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Puts a file this plugin worked out in place. Null when saved; else why not, in plain words.</summary>
+    public string? SaveBuilt(string json)
+    {
+        try
+        {
+            Parse(json);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or InvalidOperationException or FormatException)
+        {
+            return "What was worked out could not be used: " + ex.Message;
+        }
+
+        try
+        {
+            lock (_gate)
+            {
+                Directory.CreateDirectory(_dir);
+                var temp = _built + ".new";
+                File.WriteAllText(temp, json, new UTF8Encoding(false));
+                File.Move(temp, _built, true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "Jellyfin could not save it (is its data folder full or read-only?).";
+        }
+
+        return null;
+    }
+
+    /// <summary>The file in use right now.</summary>
+    private string _file => Source() == "upload" ? _uploaded : _built;
 
     /// <summary>What is loaded right now, for the dashboard page. Names no member.</summary>
     public string Status()
@@ -38,6 +110,12 @@ public sealed class WrappedStore
         {
             w.WriteStartObject();
             w.WriteBoolean("loaded", d is not null);
+            // Where the numbers come from: an uploaded file, or this plugin's own count.
+            w.WriteString("source", Source());
+            var mode = (Mode() ?? string.Empty).Trim().ToLowerInvariant();
+            w.WriteString("mode", mode is "upload" or "count" ? mode : "auto");
+            w.WriteBoolean("hasUpload", File.Exists(_uploaded));
+            w.WriteBoolean("hasBuilt", File.Exists(_built));
             if (d is not null)
             {
                 w.WriteNumber("year", d.Year);
@@ -237,17 +315,41 @@ public sealed class WrappedStore
         }
 
         Directory.CreateDirectory(_dir);
-        var temp = _file + ".new";
+        var temp = _uploaded + ".new";
         await File.WriteAllTextAsync(temp, text, new UTF8Encoding(false), cancel).ConfigureAwait(false);
         lock (_gate)
         {
-            File.Move(temp, _file, true);
-            _loaded = parsed;
-            _loadedStamp = File.GetLastWriteTimeUtc(_file);
+            File.Move(temp, _uploaded, true);
+            // Read afresh next time: whether this file is the one in use depends on the Source setting.
+            _loaded = null;
+            _loadedFile = string.Empty;
         }
 
         _log.LogInformation("KwickWrapped: data file for {Year} saved, {Count} accounts", parsed.Year, parsed.ByName.Count);
         return null;
+    }
+
+    /// <summary>
+    /// Takes the uploaded file away, so that "auto" falls back to the year worked out here.
+    /// The year worked out here is never touched by this.
+    /// </summary>
+    /// <returns>False when there was no uploaded file.</returns>
+    public bool RemoveUploaded()
+    {
+        lock (_gate)
+        {
+            if (!File.Exists(_uploaded))
+            {
+                return false;
+            }
+
+            File.Delete(_uploaded);
+            _loaded = null;
+            _loadedFile = string.Empty;
+        }
+
+        _log.LogInformation("KwickWrapped: the uploaded data file was removed");
+        return true;
     }
 
     private Loaded? Current()
@@ -256,17 +358,19 @@ public sealed class WrappedStore
         {
             try
             {
-                if (!File.Exists(_file))
+                var file = _file;
+                if (!File.Exists(file))
                 {
                     _loaded = null;
                     return null;
                 }
 
-                var stamp = File.GetLastWriteTimeUtc(_file);
-                if (_loaded is null || stamp != _loadedStamp)
+                var stamp = File.GetLastWriteTimeUtc(file);
+                if (_loaded is null || stamp != _loadedStamp || !string.Equals(file, _loadedFile, StringComparison.Ordinal))
                 {
-                    _loaded = Parse(File.ReadAllText(_file, Encoding.UTF8).TrimStart('﻿'));
+                    _loaded = Parse(File.ReadAllText(file, Encoding.UTF8).TrimStart('﻿'));
                     _loadedStamp = stamp;
+                    _loadedFile = file;
                 }
             }
             catch (Exception ex)
