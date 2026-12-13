@@ -26,7 +26,9 @@ Nothing leaves your own machines. There is no outside service.
 
 - Jellyfin **12.4** or newer in the 12 line (the plugin is built for 12.4.0).
 - Tracearr watching that server, for as much of the year as you want counted.
-  KwickWrapped can only count what Tracearr recorded.
+  KwickWrapped can only count what Tracearr holds. If your history is in
+  Jellystat or the Playback Reporting plugin instead, see
+  [Not using Tracearr?](#not-using-tracearr) below.
 - A computer with a recent Python 3 (made and tested with 3.14). The data
   file needs nothing else installed. The TV videos also need
   `pip install pillow numpy qrcode` and [ffmpeg](https://ffmpeg.org/).
@@ -113,6 +115,23 @@ member who was renamed is still found. Without it accounts are matched by
 username. It also lets `python send.py` upload the file for you instead of
 step 6 (`python send.py --status` only asks what is loaded and changes
 nothing).
+
+### Not using Tracearr?
+
+Jellyfin on its own does not keep a play-by-play history, so KwickWrapped
+needs a tracker, and **Tracearr is the only one the tool reads today.** If
+your year is in a different one, Tracearr can bring that history in. In
+Tracearr open **Settings**, then **Import**
+([Tracearr's import guide](https://docs.tracearr.com/getting-started/import)):
+
+- **Jellyfin's Playback Reporting plugin:** Tracearr reads it straight from
+  your server (the Jellyfin/Emby tab, **Check Plugin**).
+- **Jellystat:** from a backup file you export in Jellystat (its Settings,
+  Backup).
+
+Then carry on from step 2 above. Two honest notes: KwickWrapped has only
+been tested with plays Tracearr recorded itself, not with imported ones, and
+Tracearr's guide lists no import from Streamystats.
 
 ### What is in the file, and what is private
 
@@ -274,6 +293,7 @@ Not tested:
   made the way a TV app makes them. Nobody has yet pressed play on a real
   Android TV, Fire TV, Roku or Apple TV.
 - The phone apps one by one.
+- History imported into Tracearr from another tracker.
 - Any Jellyfin older or newer than 12.4.
 - Python older than 3.14, and any computer other than Windows for the tool.
 

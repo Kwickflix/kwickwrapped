@@ -352,11 +352,31 @@ def big_number(c, x, baseline, s, size, max_w):
     return size
 
 
-def name_line(c, baseline, text, fill, size, max_w, shadow=7):
-    """A big headline that holds the server's name: shrunk until it fits, cut as a last resort."""
-    while size > 56 and tw(text, BLACK, size) > max_w:
-        size -= 8
-    c.text(LEFT - 6, baseline, clip(text, BLACK, size, max_w), BLACK, size, fill, shadow=(shadow, shadow, BLUE))
+def name_line(c, baseline, text, fill, size, max_w, shadow=7, floor=0.5, room=60, draw=True):
+    """A big headline that holds the server's name, which can be any length.
+
+    A name that nearly fits is shrunk a little (down to `floor` of the full size) and stays on
+    one line. A longer one goes onto two lines, as big as will fit, instead of being shrunk to
+    nothing or cut off; only a name too long even for that is cut. Returns how far down the
+    rest of the slide has to move to make room for a second line (0 when there is none, never
+    more than `room`). draw=False only measures."""
+    one = size
+    while one > size * floor and tw(text, BLACK, one) > max_w:
+        one -= 4
+    if tw(text, BLACK, one) <= max_w:
+        if draw:
+            c.text(LEFT - 6, baseline, text, BLACK, one, fill, shadow=(shadow, shadow, BLUE))
+        return 0
+
+    def drop(s):                                     # two lines of size s, their top where the big line's was
+        return s * 1.08 - (size - s) * 0.72
+    sizes = [s for s in (round(size * f) for f in (0.74, 0.68, 0.62, 0.56, 0.5, 0.44, 0.38)) if drop(s) <= room]
+    two, lines = fit(text, BLACK, sizes or [round(size * 0.38)], max_w, 2)
+    first = baseline - (size - two) * 0.72
+    off = max(4, round(shadow * two / size))
+    for n, line in enumerate(lines if draw else ()):
+        c.text(LEFT - 6, first + n * two * 1.08, line, BLACK, two, fill, shadow=(off, off, BLUE))
+    return max(0, round(drop(two))) if len(lines) > 1 else 0
 
 
 def badge(c, x, y, text, size=40):
@@ -469,8 +489,8 @@ def s_intro(ctx, c, full):
     c.mark(1120, 250, 580, fade=0.22)
     kicker(c, "KwickWrapped", y=330)
     c.text(LEFT - 6, 500, "Your " + str(ctx.year), BLACK, 160, TEXT, shadow=(7, 7, BLUE))
-    name_line(c, 660, "On " + ctx.brand, YELLOW, 160, RIGHT - LEFT, shadow=7)
-    last = rich(c, LEFT, 770, "Every show, every movie, every late night. Here is your year in review.", 46, 1100, 62)
+    down = name_line(c, 660, "On " + ctx.brand, YELLOW, 160, RIGHT - LEFT, shadow=7)
+    last = rich(c, LEFT, 770 + down, "Every show, every movie, every late night. Here is your year in review.", 46, 1100, 62)
     through = str(me.get("through") or ctx.data.get("through") or "")
     if through and through < f"{ctx.year}-12-31":
         c.text(LEFT, last + 84, "Covers January 1 to " + day(through) + ".", SEMI, 36, MUTED)
@@ -782,13 +802,19 @@ def s_end_quiet(ctx, c, full):
 
 
 def s_share(ctx, c, full):
-    kicker(c, "One Last Thing", y=250)
-    name_line(c, 410, "Share " + ctx.brand, TEXT, 136, 1160, shadow=6)
-    c.text(LEFT - 6, 556, "With A Friend", BLACK, 136, YELLOW, shadow=(6, 6, BLUE))
-    rich(c, LEFT, 668, "Know someone who would love it? Send them our way. Members telling their friends is "
-                       "**what keeps our servers alive**", 46, 1080, 62, tail_heart=True)
+    # The headline stops short of the heart on the right (it starts at about x=1300), however long
+    # the name is. A name that needs a second line pushes the rest down; the whole block is lifted
+    # by half of that, so it stays in the middle and the site badge keeps clear of the bottom.
+    words = "Share " + ctx.brand
+    down = name_line(c, 410, words, TEXT, 136, 1160, shadow=6, floor=0.7, room=70, draw=False)
+    up = down // 2
+    kicker(c, "One Last Thing", y=250 - up)
+    name_line(c, 410 - up, words, TEXT, 136, 1160, shadow=6, floor=0.7, room=70)
+    c.text(LEFT - 6, 556 + down - up, "With A Friend", BLACK, 136, YELLOW, shadow=(6, 6, BLUE))
+    rich(c, LEFT, 668 + down - up, "Know someone who would love it? Send them our way. Members telling their friends is "
+                                   "**what keeps our servers alive**", 46, 1080, 62, tail_heart=True)
     if ctx.site:
-        badge(c, LEFT, 836, clip(ctx.site, BOLD, 44, 1000), 44)
+        badge(c, LEFT, 836 + down - up, clip(ctx.site, BOLD, 44, 1000), 44)
     c.heart(1520, 500, 420, shadow=BLUE, off=14)
 
 
@@ -798,8 +824,8 @@ def s_intro_all(ctx, c, full):
     c.mark(1120, 250, 580, fade=0.22)
     kicker(c, "KwickWrapped", y=330)
     c.text(LEFT - 6, 500, str(ctx.year), BLACK, 160, TEXT, shadow=(7, 7, BLUE))
-    name_line(c, 660, "On " + ctx.brand, YELLOW, 160, RIGHT - LEFT, shadow=7)
-    last = rich(c, LEFT, 770, "Every show, every movie, every late night. Here is the year we all had.", 46, 1100, 62)
+    down = name_line(c, 660, "On " + ctx.brand, YELLOW, 160, RIGHT - LEFT, shadow=7)
+    last = rich(c, LEFT, 770 + down, "Every show, every movie, every late night. Here is the year we all had.", 46, 1100, 62)
     through = str(ctx.data.get("through") or "")
     if through and through < f"{ctx.year}-12-31":
         c.text(LEFT, last + 84, "Covers January 1 to " + day(through) + ".", SEMI, 36, MUTED)
