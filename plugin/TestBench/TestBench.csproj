@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Test bench for the KwickWrapped plugin: a small real web server on this PC
+       (127.0.0.1 only, for a few seconds) that loads the BUILT plugin dll the way Jellyfin
+       does, with stand-ins for Jellyfin's sign-in and user list. It is not Jellyfin.
+       Run it with:  python tool\test_plugin.py   (build the plugin first). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>harness</AssemblyName>
+    <RootNamespace>KwickWrapped.TestBench</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseAppHost>false</UseAppHost>
+    <NoWarn>$(NoWarn);CS8600;CS8602;CS8604</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Keep these on the same version as the plugin's own csproj. -->
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" />
+    <Reference Include="Jellyfin.Plugin.KwickWrapped">
+      <HintPath>..\Jellyfin.Plugin.KwickWrapped\bin\Release\net10.0\Jellyfin.Plugin.KwickWrapped.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

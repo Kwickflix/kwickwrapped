@@ -1,0 +1,389 @@
+using System.Text;
+using System.Text.Json;
+using MediaBrowser.Common.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.KwickWrapped.Data;
+
+/// <summary>
+/// Keeps the uploaded data file and answers "what is this member's Wrapped?".
+/// The file lives in Jellyfin's data folder (data/kwickwrapped/data.json), NOT in the
+/// plugins folder: Jellyfin treats every folder under plugins/ as a plugin.
+/// </summary>
+public sealed class WrappedStore
+{
+    /// <summary>Largest data file accepted, in bytes.</summary>
+    public const long MaxBytes = 40_000_000;
+
+    private readonly string _dir;
+    private readonly string _file;
+    private readonly ILogger<WrappedStore> _log;
+    private readonly object _gate = new();
+    private Loaded? _loaded;
+    private DateTime _loadedStamp = DateTime.MinValue;
+
+    public WrappedStore(IApplicationPaths paths, ILogger<WrappedStore> log)
+    {
+        _dir = Path.Combine(paths.DataPath, "kwickwrapped");
+        _file = Path.Combine(_dir, "data.json");
+        _log = log;
+    }
+
+    /// <summary>What is loaded right now, for the dashboard page. Names no member.</summary>
+    public string Status()
+    {
+        var d = Current();
+        using var buffer = new MemoryStream();
+        using (var w = new Utf8JsonWriter(buffer))
+        {
+            w.WriteStartObject();
+            w.WriteBoolean("loaded", d is not null);
+            if (d is not null)
+            {
+                w.WriteNumber("year", d.Year);
+                w.WriteString("server", d.Server);
+                w.WriteString("through", d.Through);
+                w.WriteString("built", d.Built);
+                w.WriteNumber("accounts", d.ByName.Count);
+                w.WriteNumber("fullWrapped", d.Full);
+                w.WriteString("uploaded", _loadedStamp.ToString("o"));
+                // What the data file itself says the name, site and community links are (the
+                // settings page shows them as "used when the box is empty").
+                w.WriteStartObject("host");
+                foreach (var pair in d.Host)
+                {
+                    w.WriteString(pair.Key, pair.Value);
+                }
+
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>
+    /// The JSON the cards need for one member, or null when there is nothing for them.
+    /// Matches on the Jellyfin user id first (survives a rename), then on the username.
+    /// </summary>
+    /// <param name="userId">The member's Jellyfin id.</param>
+    /// <param name="username">The member's Jellyfin name.</param>
+    /// <param name="brand">What the cards call the service.</param>
+    /// <param name="site">The address printed on the saved picture.</param>
+    /// <param name="more">
+    /// More options for the cards (the community links, the share link). It is told the file's
+    /// year and how a share link names this account (see <see cref="Share.Who"/>).
+    /// </param>
+    public string? For(Guid userId, string? username, string brand, string site, Func<int, string, IEnumerable<KeyValuePair<string, string>>>? more = null)
+    {
+        var d = Current();
+        if (d is null)
+        {
+            return null;
+        }
+
+        string? me = null;
+        if (userId != Guid.Empty)
+        {
+            d.ById.TryGetValue(userId.ToString("N"), out me);
+        }
+
+        var byId = me is not null;
+        if (me is null && !string.IsNullOrWhiteSpace(username))
+        {
+            d.ByName.TryGetValue(username.Trim().ToLowerInvariant(), out me);
+        }
+
+        if (me is null)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        using (var w = new Utf8JsonWriter(buffer))
+        {
+            w.WriteStartObject();
+            w.WriteNumber("v", 1);
+            w.WriteNumber("year", d.Year);
+            w.WriteString("server", d.Server);
+            w.WriteString("through", d.Through);
+            w.WriteString("built", d.Built);
+            w.WritePropertyName("community");
+            w.WriteRawValue(d.Community ?? "null", true);
+            w.WritePropertyName("me");
+            w.WriteRawValue(me, true);
+            w.WriteStartObject("options");
+            w.WriteString("brand", brand);
+            w.WriteString("site", site);
+            if (more is not null)
+            {
+                foreach (var pair in more(d.Year, Share.Who(userId, username, byId)))
+                {
+                    w.WriteString(pair.Key, pair.Value);
+                }
+            }
+
+            w.WriteEndObject();
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    /// <summary>The year of the file that is loaded, or null when nothing is.</summary>
+    public int? Year() => Current()?.Year;
+
+    /// <summary>
+    /// What the data file says about the service itself: "brand", "site", "discord", "telegram"
+    /// or "forum" (written by the tool from its config.json). Empty when the file does not say.
+    /// </summary>
+    public string Host(string key)
+    {
+        var d = Current();
+        return d is not null && d.Host.TryGetValue(key, out var value) ? value : string.Empty;
+    }
+
+    /// <summary>The name of every account in the data file, the way the file spells it.</summary>
+    public IReadOnlyCollection<string> Keys()
+    {
+        var d = Current();
+        return d is null ? Array.Empty<string>() : d.ByName.Keys;
+    }
+
+    /// <summary>
+    /// The name the data file knows this member by (its key in the file), or null when the file
+    /// has nothing for them. Found the same way as <see cref="For"/>: by Jellyfin user id first,
+    /// then by username. The TV videos are named from this.
+    /// </summary>
+    public string? KeyFor(Guid userId, string? username)
+    {
+        var d = Current();
+        if (d is null)
+        {
+            return null;
+        }
+
+        if (userId != Guid.Empty && d.NameOfId.TryGetValue(userId.ToString("N"), out var byId))
+        {
+            return byId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            var name = username.Trim().ToLowerInvariant();
+            if (d.ByName.ContainsKey(name))
+            {
+                return name;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The loaded file's year when this member has a Wrapped in it, else null. Found the same way
+    /// as <see cref="For"/>: by Jellyfin user id first, then by username.
+    /// </summary>
+    public int? YearFor(Guid userId, string? username)
+    {
+        var d = Current();
+        if (d is null)
+        {
+            return null;
+        }
+
+        var found = userId != Guid.Empty && d.ById.ContainsKey(userId.ToString("N"));
+        if (!found && !string.IsNullOrWhiteSpace(username))
+        {
+            found = d.ByName.ContainsKey(username.Trim().ToLowerInvariant());
+        }
+
+        return found ? d.Year : null;
+    }
+
+    /// <summary>Checks an uploaded file and, only if it is sound, puts it in place of the old one.</summary>
+    /// <returns>Null when saved; otherwise a plain-words reason it was refused.</returns>
+    public async Task<string?> SaveAsync(Stream body, CancellationToken cancel)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await body.ReadAsync(chunk, cancel).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > MaxBytes)
+            {
+                return "That file is too big to be a KwickWrapped data file.";
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        var text = Encoding.UTF8.GetString(buffer.ToArray()).TrimStart('﻿');
+        Loaded parsed;
+        try
+        {
+            parsed = Parse(text);
+        }
+        catch (InvalidDataException ex)
+        {
+            // Our own checks: the message is already in plain words.
+            return "That is not a KwickWrapped data file: " + ex.Message;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return "That is not a KwickWrapped data file. Choose the file named kwickwrapped-YEAR-jellyfin.json.";
+        }
+
+        Directory.CreateDirectory(_dir);
+        var temp = _file + ".new";
+        await File.WriteAllTextAsync(temp, text, new UTF8Encoding(false), cancel).ConfigureAwait(false);
+        lock (_gate)
+        {
+            File.Move(temp, _file, true);
+            _loaded = parsed;
+            _loadedStamp = File.GetLastWriteTimeUtc(_file);
+        }
+
+        _log.LogInformation("KwickWrapped: data file for {Year} saved, {Count} accounts", parsed.Year, parsed.ByName.Count);
+        return null;
+    }
+
+    private Loaded? Current()
+    {
+        lock (_gate)
+        {
+            try
+            {
+                if (!File.Exists(_file))
+                {
+                    _loaded = null;
+                    return null;
+                }
+
+                var stamp = File.GetLastWriteTimeUtc(_file);
+                if (_loaded is null || stamp != _loadedStamp)
+                {
+                    _loaded = Parse(File.ReadAllText(_file, Encoding.UTF8).TrimStart('﻿'));
+                    _loadedStamp = stamp;
+                }
+            }
+            catch (Exception ex)
+            {
+                // A damaged file must never take Jellyfin pages down with it: behave as "nothing loaded".
+                _log.LogWarning(ex, "KwickWrapped: the data file could not be read");
+                _loaded = null;
+            }
+
+            return _loaded;
+        }
+    }
+
+    /// <summary>
+    /// Reads the file once and keeps each member's part as ready-made JSON text, so answering
+    /// a member is a dictionary lookup and nothing is shared between requests.
+    /// </summary>
+    private static Loaded Parse(string text)
+    {
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidDataException("the file is not a JSON object.");
+        }
+
+        if (!root.TryGetProperty("v", out var v) || v.ValueKind != JsonValueKind.Number || v.GetInt32() != 1)
+        {
+            throw new InvalidDataException("it is not version 1.");
+        }
+
+        if (!root.TryGetProperty("year", out var y) || y.ValueKind != JsonValueKind.Number || y.GetInt32() < 2020 || y.GetInt32() > 2100)
+        {
+            throw new InvalidDataException("the year is missing.");
+        }
+
+        if (!root.TryGetProperty("users", out var users) || users.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidDataException("it has no accounts in it.");
+        }
+
+        var d = new Loaded
+        {
+            Year = y.GetInt32(),
+            Server = Text(root, "server") ?? "Jellyfin",
+            Through = Text(root, "through"),
+            Built = Text(root, "built"),
+            Community = root.TryGetProperty("community", out var c) && c.ValueKind == JsonValueKind.Object ? c.GetRawText() : null
+        };
+        if (root.TryGetProperty("host", out var host) && host.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var pair in host.EnumerateObject())
+            {
+                // Short plain values only; anything else in there is ignored.
+                if (pair.Value.ValueKind == JsonValueKind.String && pair.Name.Length <= 20 && pair.Value.GetString() is { Length: > 0 and <= 300 } said)
+                {
+                    d.Host[pair.Name] = said.Trim();
+                }
+            }
+        }
+
+        foreach (var pair in users.EnumerateObject())
+        {
+            if (pair.Value.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            var raw = pair.Value.GetRawText();
+            var name = pair.Name.Trim().ToLowerInvariant();
+            d.ByName[name] = raw;
+            var uid = Text(pair.Value, "uid");
+            if (!string.IsNullOrEmpty(uid) && Guid.TryParse(uid, out var id))
+            {
+                d.ById[id.ToString("N")] = raw;
+                d.NameOfId[id.ToString("N")] = name;
+            }
+
+            if (pair.Value.TryGetProperty("enough", out var enough) && enough.ValueKind == JsonValueKind.True)
+            {
+                d.Full++;
+            }
+        }
+
+        if (d.ByName.Count == 0)
+        {
+            throw new InvalidDataException("it has no accounts in it.");
+        }
+
+        return d;
+    }
+
+    private static string? Text(JsonElement parent, string name)
+    {
+        return parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private sealed class Loaded
+    {
+        public int Year { get; init; }
+
+        public string Server { get; init; } = "Jellyfin";
+
+        public string? Through { get; init; }
+
+        public string? Built { get; init; }
+
+        public string? Community { get; init; }
+
+        public Dictionary<string, string> ByName { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, string> ById { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, string> NameOfId { get; } = new(StringComparer.Ordinal);
+
+        public Dictionary<string, string> Host { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public int Full { get; set; }
+    }
+}

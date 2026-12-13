@@ -1,0 +1,26 @@
+# Everything is left out unless it is named below. This folder also holds
+# private things (the plays copied from Tracearr, the finished data file,
+# the videos, your keys), so the list says what is PUBLIC, not what is not.
+/*
+
+!/.gitignore
+!/README.md
+!/LICENSE
+!/manifest.json
+!/config.example.json
+!/docs/
+!/plugin/
+!/sample/
+!/tool/
+!/web/
+
+# Built files, and things that are only yours.
+bin/
+obj/
+__pycache__/
+*.pyc
+/plugin/repo/
+/plugin/art/*
+!/plugin/art/kwickwrapped.png
+/tool/private_hooks.py
+config.json

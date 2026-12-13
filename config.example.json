@@ -1,0 +1,26 @@
+{
+  "tracearr_url": "https://tracearr.example.com",
+  "tracearr_key": "PASTE-YOUR-TRACEARR-API-KEY",
+  "tracearr_server": "",
+
+  "jellyfin_url": "https://jellyfin.example.com",
+  "jellyfin_key": "PASTE-A-JELLYFIN-API-KEY",
+
+  "timezone": "America/Chicago",
+
+  "brand": "My Server",
+  "site": "",
+  "discord": "",
+  "telegram": "",
+  "forum": "",
+  "share_page": "",
+
+  "min_play_seconds": 120,
+  "min_hours": 5,
+  "min_plays": 10,
+  "top_shows": 5,
+  "top_movies": 5,
+  "fan_minutes": 30,
+  "exclude_titles": [],
+  "device_names": {}
+}

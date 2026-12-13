@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>KwickWrapped</title>
+<!-- The member page of the KwickWrapped plugin, served at <jellyfin>/KwickWrapped/Web/.
+     It holds no data. It reads the sign-in Jellyfin's web app already saved in this browser,
+     asks the plugin for THIS member's Wrapped, and hands it to the cards. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Outfit:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="kwickwrapped.css?v=1.0.0">
+<style>
+  html,body{margin:0;min-height:100%;background:#1b1a18;color:#dbcfb7;font-family:"Outfit","Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  body{padding:18px 12px 24px;}
+  body.is-embed{padding:10px 8px 14px;}
+  /* Inside Jellyfin's pop-up the whole story fits the window, so there is no scroll bar. */
+  body.is-embed .kww{padding:0 0 4px;}
+  /* The number taken off is everything around the card: the Close bar, the Back / Next row and
+     the Save Picture row under it. If the buttons change size, measure again. */
+  @media (min-width:561px){body.is-embed .kww-frame{height:min(max(360px,calc(100vh - 142px)),740px);}}
+  @media (max-width:560px){body.is-embed .kww-frame{height:min(max(360px,calc(100svh - 144px)),168vw);}}
+  .kww-frame.kwwx-auto:focus-visible{outline:none;}
+  #app{max-width:1100px;margin:0 auto;}
+  .kwwx-wait{max-width:520px;margin:18vh auto 0;text-align:center;color:#a89e8b;font-weight:600;}
+  .kwwx-link{display:inline-block;margin-top:14px;padding:10px 16px;border:2px solid #fec61c;border-radius:5px;background:#121113;color:#fbfbfb;font-weight:700;text-decoration:none;box-shadow:2px 2px 0 #0869fc;}
+</style>
+</head>
+<body>
+<div id="app"><p class="kwwx-wait">Loading Your KwickWrapped&hellip;</p></div>
+<script src="kwickwrapped.js?v=1.0.0"></script>
+<script>
+(function () {
+  'use strict';
+  var app = document.getElementById('app');
+  var embed = /[?&]embed=1/.test(location.search);
+  if (embed) document.body.classList.add('is-embed');
+
+  function say(text, linkText, linkHref) {
+    app.textContent = '';
+    var p = document.createElement('p');
+    p.className = 'kwwx-wait';
+    p.appendChild(document.createTextNode(text));
+    if (linkText) {
+      p.appendChild(document.createElement('br'));
+      var a = document.createElement('a');
+      a.className = 'kwwx-link';
+      a.textContent = linkText;
+      a.href = linkHref;
+      if (embed) a.target = '_top';
+      p.appendChild(a);
+    }
+    app.appendChild(p);
+  }
+
+  // The sign-in the Jellyfin web app keeps in this browser (most recently used server first).
+  function signIn() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('jellyfin_credentials') || '{}');
+      var list = (saved.Servers || []).filter(function (s) { return s && s.AccessToken && s.UserId; });
+      list.sort(function (a, b) { return (b.DateLastAccessed || 0) - (a.DateLastAccessed || 0); });
+      return list[0] || null;
+    } catch (e) { return null; }
+  }
+
+  var me = signIn();
+  if (!me) {
+    say('Sign in to Jellyfin first, then come back to this page.', 'Open Jellyfin', '../../web/');
+    return;
+  }
+  // Only the token is sent. Sending a device name here would rename the member's real session.
+  fetch('../Me', { headers: { Authorization: 'MediaBrowser Token="' + me.AccessToken + '"' }, cache: 'no-store' })
+    .then(function (r) {
+      if (r.status === 401) { say('Your Jellyfin sign-in has run out. Sign in again, then come back.', 'Open Jellyfin', '../../web/'); return null; }
+      if (r.status === 404) { say('Your KwickWrapped is not ready yet. Check back soon.'); return null; }
+      if (!r.ok) { say('KwickWrapped could not load just now. Please try again in a minute.'); return null; }
+      return r.json();
+    })
+    .then(function (data) {
+      if (!data) return;
+      var o = data.options || {};
+      // Pictures live on this same server: "../.." climbs from /KwickWrapped/Web/ back to its root.
+      // What the member does with the cards (opened, how far, saved the picture) is counted by the
+      // plugin, against their own account. Nothing they watched is sent, and a failed send is ignored.
+      var track = function (name, info) {
+        try {
+          info = info || {};
+          fetch('../Event', {
+            method: 'POST', keepalive: true, cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', Authorization: 'MediaBrowser Token="' + me.AccessToken + '"' },
+            body: JSON.stringify({ e: name, i: info.i, of: info.of, id: info.id, to: info.to })
+          }).catch(function () {});
+        } catch (e) { /* counting must never break the cards */ }
+      };
+      // The Share panel's community links come from the plugin's settings page; the member's own
+      // share link (when there is one) is on a companion site, never on this server.
+      KwickWrapped.mount(app, data, {
+        dark: true, imageBase: '../..', brand: o.brand || 'Jellyfin', site: o.site || '', header: !embed, track: track,
+        discord: o.discord || '', telegram: o.telegram || '', forum: o.forum || '', shareLink: o.shareLink || ''
+      });
+      // This page is only the story, so the arrow keys should work straight away.
+      // No outline for this automatic focus; it comes back as soon as someone tabs around.
+      var frame = app.querySelector('.kww-frame');
+      if (frame) {
+        frame.classList.add('kwwx-auto');
+        frame.addEventListener('blur', function () { frame.classList.remove('kwwx-auto'); }, { once: true });
+        try { frame.focus({ preventScroll: true }); } catch (e) { /* older browsers: a tap does the same */ }
+      }
+    })
+    .catch(function () { say('KwickWrapped could not load just now. Please try again in a minute.'); });
+})();
+</script>
+</body>
+</html>

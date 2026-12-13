@@ -1,0 +1,255 @@
+{
+ "v": 1,
+ "year": 2026,
+ "server": "Jellyfin",
+ "through": "2026-12-31",
+ "built": "2026-12-31T23:59:59",
+ "community": {
+  "hours": 6983,
+  "plays": 9394,
+  "top_shows": [
+   {
+    "title": "Northbound",
+    "hours": 467,
+    "img": null
+   },
+   {
+    "title": "Mapmakers",
+    "hours": 544,
+    "img": null
+   },
+   {
+    "title": "Old Mill Lane",
+    "hours": 343,
+    "img": null
+   },
+   {
+    "title": "Paper Kingdoms",
+    "hours": 317,
+    "img": null
+   },
+   {
+    "title": "Night Shift Diner",
+    "hours": 431,
+    "img": null
+   }
+  ],
+  "top_movies": [
+   {
+    "title": "Salt and Stars",
+    "year": 2019,
+    "img": null
+   },
+   {
+    "title": "Honeycomb",
+    "year": 2024,
+    "img": null
+   },
+   {
+    "title": "Lanterns for Elsie",
+    "year": 2023,
+    "img": null
+   },
+   {
+    "title": "Midnight at the Orchard",
+    "year": 2023,
+    "img": null
+   },
+   {
+    "title": "The Seventh Lantern",
+    "year": 2024,
+    "img": null
+   }
+  ],
+  "busiest_day": {
+   "date": "2026-09-30",
+   "hours": 41
+  }
+ },
+ "me": {
+  "v": 1,
+  "year": 2026,
+  "server": "Jellyfin",
+  "enough": true,
+  "hours": 389.7,
+  "plays": 530,
+  "through": "2026-12-31",
+  "days_active": 255,
+  "counts": {
+   "shows": 9,
+   "movies": 14,
+   "episodes": 495
+  },
+  "top_shows": [
+   {
+    "title": "Mapmakers",
+    "hours": 68.4,
+    "episodes": 105,
+    "img": null,
+    "fan": 3
+   },
+   {
+    "title": "Tidewater",
+    "hours": 60.2,
+    "episodes": 92,
+    "img": null,
+    "fan": 1
+   },
+   {
+    "title": "Northbound",
+    "hours": 58.4,
+    "episodes": 89,
+    "img": null,
+    "fan": 2
+   },
+   {
+    "title": "Night Shift Diner",
+    "hours": 42.5,
+    "episodes": 65,
+    "img": null
+   },
+   {
+    "title": "Copper Canyon",
+    "hours": 38.6,
+    "episodes": 59,
+    "img": null
+   }
+  ],
+  "top_movies": [
+   {
+    "title": "Salt and Stars",
+    "year": 2019,
+    "hours": 9.1,
+    "times": 4,
+    "img": null
+   },
+   {
+    "title": "Cold Harbor",
+    "year": 2022,
+    "hours": 8.9,
+    "times": 4,
+    "img": null
+   },
+   {
+    "title": "The Quiet Astronaut",
+    "year": 2025,
+    "hours": 8.4,
+    "times": 3,
+    "img": null
+   },
+   {
+    "title": "Last Train from Alder Creek",
+    "year": 2017,
+    "hours": 6.2,
+    "times": 3,
+    "img": null
+   },
+   {
+    "title": "Pocketful of Thunder",
+    "year": 2018,
+    "hours": 5.9,
+    "times": 2,
+    "img": null
+   }
+  ],
+  "binge": {
+   "date": "2026-01-29",
+   "hours": 7.4,
+   "title": "Northbound",
+   "title_hours": 5.4,
+   "episodes": 8
+  },
+  "months": [
+   45.8,
+   38.0,
+   24.6,
+   44.5,
+   34.3,
+   23.4,
+   29.4,
+   23.6,
+   45.0,
+   23.7,
+   27.2,
+   30.1
+  ],
+  "top_month": 1,
+  "weekdays": [
+   58.1,
+   48.0,
+   76.8,
+   64.9,
+   46.4,
+   49.9,
+   45.6
+  ],
+  "hours_utc": [
+   0.0,
+   0.0,
+   32.82,
+   79.45,
+   116.09,
+   91.35,
+   34.18,
+   13.09,
+   9.05,
+   7.04,
+   4.01,
+   1.76,
+   0.83,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "streak": {
+   "days": 23,
+   "from": "2026-02-17",
+   "to": "2026-03-11"
+  },
+  "first": {
+   "title": "Northbound",
+   "date": "2026-01-01",
+   "kind": "episode"
+  },
+  "devices": [
+   {
+    "name": "Apple TV",
+    "pct": 66
+   },
+   {
+    "name": "Samsung TV",
+    "pct": 23
+   },
+   {
+    "name": "Android TV",
+    "pct": 12
+   }
+  ],
+  "rank": 2,
+  "music": {
+   "hours": 5.8,
+   "top_artists": [
+    {
+     "name": "Low Tide Radio",
+     "hours": 1.7
+    },
+    {
+     "name": "The Paper Lanterns",
+     "hours": 1.5
+    },
+    {
+     "name": "Mara Quill",
+     "hours": 1.3
+    }
+   ]
+  }
+ }
+}

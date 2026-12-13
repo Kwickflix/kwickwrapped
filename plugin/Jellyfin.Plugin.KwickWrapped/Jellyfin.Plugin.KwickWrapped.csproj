@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KwickWrapped for Jellyfin 12.
+       Built against 12.4.0, the exact version the server runs (checked 2026-12-12), so the
+       build is checked against the same Jellyfin it will be loaded by. Jellyfin loads a
+       plugin when the server is at least as new as the plugin's target, so it also loads
+       on anything newer. Keep TARGET_ABI in tool/build_plugin.py in step with this version.
+       Needs the .NET 10 SDK to build (Jellyfin 12 runs on .NET 10). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Jellyfin.Plugin.KwickWrapped</RootNamespace>
+    <AssemblyName>Jellyfin.Plugin.KwickWrapped</AssemblyName>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ExcludeAssets=runtime: the server already has these; the plugin zip carries only our own dll. -->
+    <PackageReference Include="Jellyfin.Controller" Version="12.4.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="12.4.0" ExcludeAssets="runtime" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Embedded under their default names: Jellyfin.Plugin.KwickWrapped.<Folder>.<file> -->
+    <EmbeddedResource Include="Configuration\configPage.html" />
+    <EmbeddedResource Include="Web\index.html" />
+    <EmbeddedResource Include="Web\inject.js" />
+    <!-- These two are copies of Tools/KwickWrapped/web/ made by tool/stage.py. Never edit them here. -->
+    <EmbeddedResource Include="Web\kwickwrapped.js" />
+    <EmbeddedResource Include="Web\kwickwrapped.css" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "5d1f6c1e-9a47-4c3b-8e2a-7b0d4f3a9c21",
+    "name": "KwickWrapped",
+    "description": "Shows each member their year in review inside Jellyfin: hours watched, top shows and movies, biggest binge day, longest streak and how they rank. On TVs it is a video that plays each member their own year.",
+    "overview": "Each member's year in review.",
+    "owner": "Kwickflix",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.1.0.0",
+        "changelog": "KwickWrapped on TVs: upload the recap videos the tool makes and switch on Show It On TVs, and members find a library with one video that plays each of them their own year. Share Your Wrapped: a Share button beside Save Picture (phone share sheet, copy the picture, your Discord, Telegram and forum, Facebook, X, WhatsApp, Reddit). The community links, the name and the site can be set on the plugin's page or carried in the data file. Counts who has opened their Wrapped, how far they got and who saved or shared it (never what anyone watched).",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Kwickflix/kwickwrapped/releases/download/v1.1.0.0/kwickwrapped_1.1.0.0.zip",
+        "checksum": "8b86c7d746b6f5d4063bcb0cf675ca24",
+        "timestamp": "2026-12-13T01:05:25Z"
+      }
+    ],
+    "imageUrl": "https://raw.githubusercontent.com/Kwickflix/kwickwrapped/main/plugin/art/kwickwrapped.png"
+  }
+]

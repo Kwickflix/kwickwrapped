@@ -1,0 +1,31 @@
+using Jellyfin.Plugin.KwickWrapped.Data;
+using Jellyfin.Plugin.KwickWrapped.Services;
+using MediaBrowser.Controller;
+using MediaBrowser.Controller.Plugins;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Jellyfin.Plugin.KwickWrapped;
+
+/// <summary>
+/// Tells Jellyfin about the pieces this plugin adds: the data store, the view counts, the
+/// home-screen button and the TV recap.
+/// </summary>
+public class PluginServiceRegistrator : IPluginServiceRegistrator
+{
+    public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
+    {
+        serviceCollection.AddSingleton<WrappedStore>();
+        serviceCollection.AddSingleton<StatsStore>();
+        serviceCollection.AddSingleton<IStartupFilter, HomeButtonStartupFilter>();
+
+        // The TV recap (1.1.0.0): the uploaded videos, the library that shows them, and the
+        // step that gives each member their own video when they press play.
+        serviceCollection.AddSingleton<TvStore>();
+        serviceCollection.AddSingleton<TvService>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<TvService>());
+        serviceCollection.AddSingleton<TvPlaybackFilter>();
+        serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<TvPlaybackFilter>());
+    }
+}

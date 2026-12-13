@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>KwickWrapped</title>
+</head>
+<body>
+<!-- The KwickWrapped page in Jellyfin's dashboard (Dashboard > Plugins > KwickWrapped).
+     Jellyfin serves this page's HTML to anyone who asks for it, so it must never contain data:
+     everything shown is fetched after the page opens, with the administrator's own sign-in. -->
+<div id="KwickWrappedConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2>KwickWrapped</h2>
+            <p>Each member's year in review. Members open it at <b><span id="kwwLink"></span></b></p>
+
+            <div class="verticalSection">
+                <h3>What Is Loaded</h3>
+                <p id="kwwStatus">Checking&hellip;</p>
+            </div>
+
+            <div class="verticalSection">
+                <h3>Who Has Looked</h3>
+                <p id="kwwViews">Checking&hellip;</p>
+                <div class="inputContainer">
+                    <label class="inputLabel inputLabelUnfocused" for="kwwKey">Stats Key</label>
+                    <input id="kwwKey" type="text" is="emby-input" readonly autocomplete="off" />
+                    <div class="fieldDescription">Only needed if you run a companion site that shows these counts or hosts members' share links. Paste it into that site's settings. It only lets the site read the counts; keep it to yourself all the same.</div>
+                </div>
+                <button is="emby-button" type="button" id="kwwCopyKey" class="raised emby-button"><span>Copy Key</span></button>
+                <span id="kwwCopyNote"></span>
+            </div>
+
+            <div class="verticalSection">
+                <h3>Upload This Year's File</h3>
+                <p class="fieldDescription">The file is made by the KwickWrapped tool from your Tracearr history (kwickwrapped-YEAR-jellyfin.json; the project's README has the steps). Uploading a new one replaces the old one.</p>
+                <input type="file" id="kwwFile" accept=".json,application/json" />
+                <button is="emby-button" type="button" id="kwwUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload File</span></button>
+                <p id="kwwUploadNote"></p>
+            </div>
+
+            <div class="verticalSection">
+                <h3>On TVs</h3>
+                <p class="fieldDescription">TV apps (Android TV, Fire TV, Roku and the rest) cannot show the cards, but they can all play a video. The KwickWrapped tool makes each member a short recap video. Upload them here and switch on Show It On TVs below: members then find a library with one video in it, and pressing play shows each member their own year.</p>
+                <p id="kwwTvStatus">Checking&hellip;</p>
+                <input type="file" id="kwwTvFiles" accept=".mp4,.jpg,video/mp4,image/jpeg" multiple />
+                <div class="fieldDescription">Open the tool's out/tv/YEAR folder, select every file in it (Ctrl+A) and choose Open. Files already here are skipped, so it is safe to do again.</div>
+                <button is="emby-button" type="button" id="kwwTvUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload Videos</span></button>
+                <p id="kwwTvNote"></p>
+                <button is="emby-button" type="button" id="kwwTvRemove" class="raised emby-button"><span>Remove The Videos</span></button>
+            </div>
+
+            <form id="KwickWrappedConfigForm">
+                <div class="verticalSection">
+                    <h3>Settings</h3>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowButton" name="ShowButton" type="checkbox" is="emby-checkbox" />
+                            <span>Show The KwickWrapped Button On The Home Screen</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Web browsers and the phone apps only. TV apps cannot show it (see On TVs above). Leave this off until you have opened the member page yourself and it looks right.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="ShowOnTv" name="ShowOnTv" type="checkbox" is="emby-checkbox" />
+                            <span>Show It On TVs</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Adds a library holding one video, "Your KwickWrapped" and the year. Nothing appears until the videos are uploaded. Switching this off takes the library away again.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TvLibraryName">Name Of The TV Library</label>
+                        <input id="TvLibraryName" name="TvLibraryName" type="text" is="emby-input" maxlength="40" />
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="TvForEveryone" name="TvForEveryone" type="checkbox" is="emby-checkbox" />
+                            <span>Let Every Member See The TV Library</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Accounts that are only allowed some libraries would not see a new one. With this on, the plugin adds its library to each of those accounts, and takes it off again when Show It On TVs is switched off. Accounts that see every library are not touched.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="TvTell" name="TvTell" type="checkbox" is="emby-checkbox" />
+                            <span>Tell Members On Android TV</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">Sends one short on-screen message, once per member, the first time their Android TV app opens after their recap is ready. Other TV apps do not show such messages.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Brand">Name Shown On The Cards</label>
+                        <input id="Brand" name="Brand" type="text" is="emby-input" maxlength="40" placeholder="Automatic" />
+                        <div class="fieldDescription" id="kwwBrandNote">Leave empty to use the name in the data file, or failing that this server's name.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Site">Address Printed On The Saved Picture</label>
+                        <input id="Site" name="Site" type="text" is="emby-input" maxlength="60" placeholder="Automatic" />
+                        <div class="fieldDescription" id="kwwSiteNote">Your own site, such as example.com. Leave empty to use the one in the data file (or none).</div>
+                    </div>
+                    <h3>Community Links</h3>
+                    <div class="fieldDescription" style="margin-bottom:1em;">The Share button on a member's Wrapped offers these as "Our Community". Put in the whole address or just the invite code. An empty box uses the link in the data file; if there is none there either, that button is not shown.</div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Discord">Discord</label>
+                        <input id="Discord" name="Discord" type="text" is="emby-input" maxlength="300" autocomplete="off" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Telegram">Telegram</label>
+                        <input id="Telegram" name="Telegram" type="text" is="emby-input" maxlength="300" autocomplete="off" />
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="Forum">Forum</label>
+                        <input id="Forum" name="Forum" type="text" is="emby-input" maxlength="300" autocomplete="off" />
+                    </div>
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button"><span>Save</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = '5d1f6c1e-9a47-4c3b-8e2a-7b0d4f3a9c21';
+            var page = document.querySelector('#KwickWrappedConfigPage');
+            var $ = function (id) { return page.querySelector('#' + id); };
+            var auth = function () { return 'MediaBrowser Token="' + ApiClient.accessToken() + '"'; };
+
+            function showStatus(s) {
+                var el = $('kwwStatus');
+                if (!s || !s.loaded) { el.textContent = 'Nothing is loaded yet. Upload this year\'s file below.'; return; }
+                el.textContent = s.year + ' is loaded: ' + s.accounts + (s.accounts === 1 ? ' account, ' : ' accounts, ') + s.fullWrapped + ' with a full Wrapped. Covers through '
+                    + (s.through || 'unknown') + '. Uploaded ' + (s.uploaded ? new Date(s.uploaded).toLocaleString() : 'unknown') + '.';
+            }
+            function loadStatus() {
+                ApiClient.fetch({ url: ApiClient.getUrl('KwickWrapped/Status'), type: 'GET', dataType: 'json' })
+                    .then(showStatus, function () { $('kwwStatus').textContent = 'Could not read the status.'; });
+            }
+
+            function loadViews() {
+                ApiClient.fetch({ url: ApiClient.getUrl('KwickWrapped/Stats'), type: 'GET', dataType: 'json' }).then(function (s) {
+                    $('kwwKey').value = (s && s.key) || '';
+                    if (s) {
+                        $('kwwBrandNote').textContent = 'Leave empty to use the name in the data file, or failing that this server\'s name. The cards say: ' + (s.brand || 'Jellyfin') + '.';
+                        $('kwwSiteNote').textContent = 'Your own site, such as example.com. Leave empty to use the one in the data file (or none). The picture prints: ' + (s.site || 'no address') + '.';
+                    }
+                    var el = $('kwwViews');
+                    var site = s && s.shop
+                        ? ' A companion site has read these counts, so members here get a share link.'
+                        : ' No companion site has read these counts, so members here can share the picture but get no share link.';
+                    if (!s || !s.loaded) { el.textContent = 'Nothing to count until this year\'s file is uploaded.' + site; return; }
+                    el.textContent = s.viewers + (s.viewers === 1 ? ' member has' : ' members have') + ' opened their ' + s.year + ' Wrapped inside Jellyfin. '
+                        + s.finished + ' got to the end, ' + s.saved + ' saved or shared the picture' + (s.tv ? ', ' + s.tv + ' watched the video' : '')
+                        + '. Administrators are not counted.' + site;
+                }, function () { $('kwwViews').textContent = 'Could not read the counts.'; });
+            }
+            $('kwwCopyKey').addEventListener('click', function () {
+                var box = $('kwwKey'), note = $('kwwCopyNote');
+                var done = function (ok) { note.textContent = ok ? ' Copied.' : ' Select the key and copy it by hand.'; };
+                if (!box.value) { done(false); return; }
+                if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { box.select(); done(false); }); }
+                else { box.select(); done(false); }
+            });
+
+            // ---------------------------------------------------------------- On TVs
+            var tvBusy = false;
+            function megabytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB'; }
+            function showTv(t) {
+                var el = $('kwwTvStatus');
+                if (!t || !t.loaded) { el.textContent = 'Upload this year\'s file first (above), then the videos.'; return; }
+                var have = t.with + ' of ' + t.accounts + ' accounts have a video here (' + megabytes(t.bytes || 0) + ' in all). ';
+                if (!t.with && !t.everyone) { have = 'No videos are uploaded yet. '; }
+                else if (!t.everyone) { have += 'The video for everyone else (everyone.mp4) is missing, and it is needed. '; }
+                var state = {
+                    off: 'Show It On TVs is off, so TVs show nothing.',
+                    waiting: 'Show It On TVs is on, and it starts as soon as the videos are uploaded.',
+                    starting: 'Show It On TVs is on. Jellyfin is still listing the video: look again in a minute.',
+                    showing: 'It is showing: members find the library on their home screen, with one video, "Your KwickWrapped ' + t.year + '".',
+                    nameTaken: 'Another library already has that name. Type a different name below and save.',
+                    error: 'The library could not be set up. Jellyfin\'s log has the reason.'
+                }[t.state] || '';
+                el.textContent = have + state;
+            }
+            function loadTv() {
+                return fetch(ApiClient.getUrl('KwickWrapped/Tv/Status'), { headers: { Authorization: auth() }, cache: 'no-store' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (t) { if (t) { showTv(t); } else { $('kwwTvStatus').textContent = 'Could not read the TV status.'; } return t; },
+                        function () { $('kwwTvStatus').textContent = 'Could not read the TV status.'; return null; });
+            }
+            function wait(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
+            // One file, sent in small pieces. Resolves true when it is in place.
+            function sendFile(file, year, part, onBytes) {
+                var at = 0, restarts = 0, tries = 0;
+                function step() {
+                    var url = ApiClient.getUrl('KwickWrapped/Tv/Part') + '?year=' + year + '&name=' + encodeURIComponent(file.name) + '&at=' + at + '&size=' + file.size;
+                    var piece = file.slice(at, Math.min(file.size, at + part));
+                    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', Authorization: auth() }, body: piece }).then(function (r) {
+                        if (r.status === 400) { return r.json().then(function (b) { throw { refused: (b && b.message) || 'refused' }; }, function () { throw { refused: 'refused' }; }); }
+                        if (!r.ok) { throw { again: true }; }
+                        return r.json();
+                    }).then(function (res) {
+                        tries = 0;
+                        if (res.state === 'restart') {
+                            if (++restarts > 3) { return false; }
+                            onBytes(-at); at = 0; return step();
+                        }
+                        onBytes(piece.size); at += piece.size;
+                        return res.state === 'done' ? true : (at >= file.size ? false : step());
+                    }, function (err) {
+                        if (err && err.refused) { throw err; }
+                        if (++tries > 4) { return false; }
+                        return wait(1500 * tries).then(step);
+                    });
+                }
+                return step();
+            }
+            $('kwwTvUpload').addEventListener('click', function () {
+                var note = $('kwwTvNote');
+                if (tvBusy) { return; }
+                var chosen = [].slice.call($('kwwTvFiles').files || []);
+                if (!chosen.length) { note.textContent = 'Choose the files first.'; return; }
+                tvBusy = true;
+                note.textContent = 'Checking what is already here…';
+                loadTv().then(function (t) {
+                    if (!t || !t.loaded) { note.textContent = 'Upload this year\'s file first, then the videos.'; tvBusy = false; return; }
+                    var good = /^(?:[0-9a-f]{32}\.mp4|everyone\.mp4|poster\.jpg|backdrop\.jpg)$/;
+                    var odd = chosen.filter(function (f) { return !good.test(f.name); }).length;
+                    var todo = chosen.filter(function (f) { return good.test(f.name) && (t.files || {})[f.name] !== f.size; });
+                    var skipped = chosen.length - odd - todo.length;
+                    var total = todo.reduce(function (n, f) { return n + f.size; }, 0), sent = 0, done = 0, failed = 0, why = '';
+                    var say = function () {
+                        note.textContent = 'Uploading: ' + done + ' of ' + todo.length + ' files, ' + megabytes(sent) + ' of ' + megabytes(total) + '. Keep this page open.';
+                    };
+                    var next = 0;
+                    function worker() {
+                        if (next >= todo.length) { return Promise.resolve(); }
+                        var file = todo[next++];
+                        return sendFile(file, t.year, t.partBytes || 524288, function (n) { sent += n; say(); }).then(function (ok) {
+                            if (ok) { done++; } else { failed++; }
+                            say();
+                        }, function (err) { failed++; why = (err && err.refused) || why; }).then(worker);
+                    }
+                    say();
+                    return Promise.all([worker(), worker(), worker()]).then(function () {
+                        return fetch(ApiClient.getUrl('KwickWrapped/Tv/Apply'), { method: 'POST', headers: { Authorization: auth() } });
+                    }).then(function (r) { return r.ok ? r.json() : null; }).then(function (after) {
+                        if (after) { showTv(after); }
+                        note.textContent = done + ' uploaded' + (skipped ? ', ' + skipped + ' already here' : '') + (odd ? ', ' + odd + ' left out (not KwickWrapped videos)' : '')
+                            + (failed ? ', ' + failed + ' did not go through' + (why ? ' (' + why.replace(/\.$/, '') + ')' : '') + '. Press Upload Videos again to send the rest.' : '.');
+                        if (!failed) { $('kwwTvFiles').value = ''; }
+                        tvBusy = false;
+                    });
+                }).catch(function () { note.textContent = 'The upload stopped: the connection failed. Press Upload Videos again to carry on.'; tvBusy = false; });
+            });
+            $('kwwTvRemove').addEventListener('click', function () {
+                if (tvBusy) { return; }
+                var question = 'Remove every recap video for this year from Jellyfin? The TV library goes away with them. The files on your own computer are not touched.';
+                var ask = (window.Dashboard && typeof Dashboard.confirm === 'function')
+                    ? function (go) { Dashboard.confirm(question, 'Remove The Videos', go); }
+                    : function (go) { go(window.confirm(question)); };
+                ask(function (yes) {
+                    if (!yes) { return; }
+                    $('kwwTvNote').textContent = 'Removing…';
+                    fetch(ApiClient.getUrl('KwickWrapped/Tv'), { method: 'DELETE', headers: { Authorization: auth() } })
+                        .then(function (r) { return r.ok ? r.json() : null; })
+                        .then(function (t) { if (t) { showTv(t); } $('kwwTvNote').textContent = t ? 'Removed.' : 'Could not remove them.'; },
+                            function () { $('kwwTvNote').textContent = 'Could not remove them.'; });
+                });
+            });
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                $('kwwLink').textContent = ApiClient.getUrl('KwickWrapped/Web/');
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    $('ShowButton').checked = !!config.ShowButton;
+                    $('ShowOnTv').checked = !!config.ShowOnTv;
+                    $('TvLibraryName').value = config.TvLibraryName || 'KwickWrapped';
+                    $('TvForEveryone').checked = config.TvForEveryone !== false;
+                    $('TvTell').checked = !!config.TvTell;
+                    // An empty box is a choice in all of these: it means "use the data file's".
+                    $('Brand').value = config.Brand || '';
+                    $('Site').value = config.Site || '';
+                    $('Discord').value = config.Discord || '';
+                    $('Telegram').value = config.Telegram || '';
+                    $('Forum').value = config.Forum || '';
+                    Dashboard.hideLoadingMsg();
+                });
+                loadStatus();
+                loadViews();
+                loadTv();
+            });
+
+            $('KwickWrappedConfigForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    config.ShowButton = $('ShowButton').checked;
+                    config.ShowOnTv = $('ShowOnTv').checked;
+                    config.TvLibraryName = ($('TvLibraryName').value || 'KwickWrapped').trim();
+                    config.TvForEveryone = $('TvForEveryone').checked;
+                    config.TvTell = $('TvTell').checked;
+                    config.Brand = ($('Brand').value || '').trim();
+                    config.Site = ($('Site').value || '').trim();
+                    config.Discord = ($('Discord').value || '').trim();
+                    config.Telegram = ($('Telegram').value || '').trim();
+                    config.Forum = ($('Forum').value || '').trim();
+                    ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                        Dashboard.processPluginConfigurationUpdateResult(result);
+                        loadViews();
+                        // The library is made (or taken away) a moment after the settings are saved.
+                        $('kwwTvStatus').textContent = 'Saving…';
+                        fetch(ApiClient.getUrl('KwickWrapped/Tv/Apply'), { method: 'POST', headers: { Authorization: auth() } })
+                            .then(function (r) { return r.ok ? r.json() : null; })
+                            .then(function (t) { if (t) { showTv(t); } else { loadTv(); } }, loadTv);
+                    });
+                });
+                return false;
+            });
+
+            $('kwwUpload').addEventListener('click', function () {
+                var note = $('kwwUploadNote');
+                var file = $('kwwFile').files[0];
+                if (!file) { note.textContent = 'Choose the file first.'; return; }
+                note.textContent = 'Uploading…';
+                file.text().then(function (text) {
+                    // Sent with the same sign-in the dashboard is using. fetch() directly so a refusal's reason can be read.
+                    return fetch(ApiClient.getUrl('KwickWrapped/Data'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': auth() },
+                        body: text
+                    });
+                }).then(function (r) {
+                    return r.json().then(function (body) { return { ok: r.ok, body: body }; }, function () { return { ok: r.ok, body: null }; });
+                }).then(function (res) {
+                    if (res.ok) { note.textContent = 'Uploaded.'; showStatus(res.body); $('kwwFile').value = ''; loadViews(); loadTv(); }
+                    else { note.textContent = 'Not uploaded. ' + ((res.body && res.body.message) || 'The server refused the file.'); }
+                }).catch(function () { note.textContent = 'Not uploaded. The connection failed.'; });
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

@@ -1,0 +1,73 @@
+using MediaBrowser.Model.Plugins;
+
+namespace Jellyfin.Plugin.KwickWrapped.Configuration;
+
+/// <summary>The plugin's own settings, changed on its page in the Jellyfin dashboard.</summary>
+public class PluginConfiguration : BasePluginConfiguration
+{
+    /// <summary>
+    /// Show the "Your KwickWrapped" button on Jellyfin's home screen (web and the phone apps).
+    /// Off by default: with it off the plugin never touches Jellyfin's own pages, and members
+    /// can still open their Wrapped at /KwickWrapped/Web/.
+    /// </summary>
+    public bool ShowButton { get; set; } = false;
+
+    /// <summary>
+    /// The name used in "Your 2026 On ...". Empty = the name the data file carries (set in the
+    /// tool's config.json), and failing that the Jellyfin server's own name.
+    /// </summary>
+    public string Brand { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The address printed at the bottom of the picture members can save. Empty = the one the data
+    /// file carries, and failing that nothing is printed.
+    /// </summary>
+    public string Site { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The community links the Share panel offers as "Our Community": a whole address or, for
+    /// Discord and Telegram, just the invite code. Empty = the one the data file carries; if that
+    /// is empty too, the button is not shown.
+    /// </summary>
+    public string Discord { get; set; } = string.Empty;
+
+    public string Telegram { get; set; } = string.Empty;
+
+    public string Forum { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The key a companion site shows to read who has looked at their Wrapped here (counts only).
+    /// Made by the plugin itself the first time it is needed.
+    /// </summary>
+    public string StatsKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Set by the plugin itself the first time a companion site reads the counts with the right
+    /// Stats Key. Until then members here are given no share link, because that site could not yet
+    /// tell that such a link is real.
+    /// </summary>
+    public bool ShopLinked { get; set; } = false;
+
+    /// <summary>
+    /// KwickWrapped on TVs: add a library holding one video, "Your KwickWrapped YEAR", which plays
+    /// each member their own recap. Off by default, and it does nothing until the recap videos
+    /// (made by the tool) have been uploaded on the plugin's page.
+    /// </summary>
+    public bool ShowOnTv { get; set; } = false;
+
+    /// <summary>The name of that library, as members see it on the TV home screen.</summary>
+    public string TvLibraryName { get; set; } = "KwickWrapped";
+
+    /// <summary>
+    /// Members who are only allowed some libraries would not see a new one. With this on, the
+    /// plugin adds its library to each of those accounts' lists (and takes it off again when the
+    /// TV recap is switched off). Accounts that see every library are never touched.
+    /// </summary>
+    public bool TvForEveryone { get; set; } = true;
+
+    /// <summary>
+    /// Send members on the Android TV app a short on-screen message, once each, the first time
+    /// they open the app after their recap is ready.
+    /// </summary>
+    public bool TvTell { get; set; } = false;
+}

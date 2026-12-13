@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KwickWrapped - Preview</title>
+<!-- A page for looking at the cards on your own computer. It is not part of the plugin.
+     Browsers will not load the data straight from a folder, so serve the project first:
+
+         python -m http.server 8000        (run in the project's top folder)
+         then open  http://localhost:8000/web/preview.html
+
+     By default it shows the made-up account in ../sample/sample-member.json.
+       preview.html?who=NAME        your own: ../out/sample-NAME.json  (python tool/compute.py --sample NAME)
+       preview.html?dark=1          dark
+       preview.html?card=5          open on a given card
+       preview.html?quiet=1         what an account with almost no plays gets
+       preview.html?brand=My+Server the name on the cards
+       preview.html?server=https://jellyfin.example.com   where posters are read from (your Jellyfin)
+       preview.html?nolink=1        the Share panel with no share link
+       preview.html?nocommunity=1   the Share panel with no community links -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Outfit:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="kwickwrapped.css">
+<style>
+  /* The colours and fonts a page gives the cards. Change these to make the cards match your own site. */
+  :root{--ca-page:#f1f1f1;--ca-surface:#fefdfb;--ca-surface2:#f7f5f0;--ca-surface3:#ede9e2;--ca-border:#d8d3cc;--ca-text:#13110e;--ca-muted:#7a7268;--ca-muted2:#5a5249;--ca-on-accent:#ffffff;--ca-ink-shadow:#13110e;--ca-ink-border:#13110e;--ca-accent:#22a04a;--kf-display:'Barlow Condensed',sans-serif;--kf-body:'Outfit',sans-serif;}
+  html[data-kf-theme="dark"]{color-scheme:dark;--ca-page:#1b1a18;--ca-surface:#232220;--ca-surface2:#2b2a27;--ca-surface3:#34322e;--ca-border:#48453f;--ca-text:#dbcfb7;--ca-muted:#a89e8b;--ca-muted2:#c2b69f;--ca-on-accent:#f1e9d8;--ca-ink-shadow:#0c0b0a;--ca-ink-border:#5f5a51;--ca-accent:#25ad50;}
+  body{margin:0;background:var(--ca-page);padding:18px 12px;}
+  #app{max-width:1100px;margin:0 auto;}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="kwickwrapped.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (q.get('dark')) document.documentElement.setAttribute('data-kf-theme', 'dark');
+  var who = (q.get('who') || '').replace(/[^a-z0-9_.-]/gi, '');
+  var file = who ? '../out/sample-' + who + '.json' : '../sample/sample-member.json';
+  fetch(file).then(function (r) { return r.json(); }).then(function (data) {
+    if (q.get('quiet')) { data.me = { v: 1, year: data.year, server: data.server, enough: false, hours: 2.4, plays: 6 }; }
+    var host = data.host || {};
+    // The Share panel: community links and a share link. Made-up ones stand in when the data has none.
+    // Everything the cards report is kept in window.kwwEvents so a check can read it.
+    var events = window.kwwEvents = [];
+    var site = host.site || 'example.org';
+    var opts = {
+      brand: q.get('brand') || host.brand || 'Example Server', site: site,
+      imageBase: (q.get('server') || '').replace(/\/+$/, ''), still: !!q.get('still'),
+      discord: host.discord || 'https://discord.gg/example', telegram: host.telegram || 'https://t.me/example', forum: host.forum || 'https://example.org/forum',
+      shareLink: q.get('nolink') ? '' : 'https://' + site + '/wrapped.php?s=' + new Array(41).join('0'),
+      track: function (name, info) { events.push([name, info || {}]); }
+    };
+    if (q.get('nocommunity')) { opts.discord = opts.telegram = opts.forum = ''; }
+    var w = KwickWrapped.mount(document.getElementById('app'), data, opts);
+    window.kww = w;
+    if (q.get('card') && w) w.show(+q.get('card') - 1);
+  }).catch(function (e) {
+    document.getElementById('app').textContent = 'Could not load ' + file + '. Serve the project with "python -m http.server" and open this page through it. (' + e + ')';
+  });
+})();
+</script>
+</body>
+</html>
