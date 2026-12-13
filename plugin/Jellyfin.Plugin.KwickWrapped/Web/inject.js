@@ -64,15 +64,22 @@
       '.kwwi-pill.is-small .kwwi-go b{color:#fbfbfb;font-weight:800;}' +
       '@keyframes kwwiIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}' +
       '@keyframes kwwiNudge{0%,100%{box-shadow:4px 4px 0 #0869fc,0 0 0 0 rgba(254,198,28,0);}50%{box-shadow:4px 4px 0 #0869fc,0 0 0 7px rgba(254,198,28,.3);}}' +
-      '.kwwi-over{position:fixed;z-index:9500;inset:0;background:#1b1a18;display:flex;flex-direction:column;}' +
-      '.kwwi-bar{display:flex;justify-content:flex-end;padding:8px 10px;}' +
+      // The Wrapped opens ON TOP of Jellyfin: the page behind stays where it was, blurred and
+      // dimmed, so nobody feels they have left. Where a browser cannot blur, it is dimmed more.
+      '.kwwi-over{position:fixed;z-index:9500;inset:0;background:rgba(12,11,13,.9);animation:kwwiFade .22s ease both;}' +
+      '@supports ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.kwwi-over{background:rgba(12,11,13,.5);' +
+      '-webkit-backdrop-filter:blur(18px) saturate(1.15);backdrop-filter:blur(18px) saturate(1.15);}}' +
+      '@keyframes kwwiFade{from{opacity:0;}to{opacity:1;}}' +
+      '.kwwi-bar{position:absolute;z-index:2;top:8px;right:10px;}' +
       '.kwwi-bar button{all:unset;cursor:pointer;font:700 14px "Outfit","Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fbfbfb;padding:8px 14px;border:2px solid #fec61c;border-radius:5px;background:#121113;box-shadow:2px 2px 0 #0869fc;}' +
       '.kwwi-bar button:focus-visible{outline:2px solid #fbfbfb;outline-offset:2px;}' +
-      '.kwwi-over iframe{flex:1 1 auto;width:100%;border:0;background:#1b1a18;}' +
+      // See-through, and told it is a dark page like the one inside it (a browser paints a solid
+      // sheet behind a frame whose light or dark setting differs from its page's).
+      '.kwwi-over iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color-scheme:dark;}' +
       '@media (max-width:560px){.kwwi-pill{right:10px;left:10px;justify-content:space-between;font-size:14px;}' +
       '.kwwi-pill .kwwi-go{flex:1 1 auto;padding:12px;gap:8px;}.kwwi-pill .kwwi-go svg{width:26px;height:19px;}' +
       '.kwwi-pill.is-small{left:auto;font-size:13px;}.kwwi-pill.is-small .kwwi-go{padding:7px 11px;gap:7px;}.kwwi-pill.is-small .kwwi-go svg{width:22px;height:16px;}}' +
-      '@media (prefers-reduced-motion:reduce){.kwwi-pill,.kwwi-pill.is-small{animation:none;transition:none;}}';
+      '@media (prefers-reduced-motion:reduce){.kwwi-pill,.kwwi-pill.is-small,.kwwi-over{animation:none;transition:none;}}';
     document.head.appendChild(s);
   }
 
@@ -99,9 +106,16 @@
   function close() {
     if (overlay) { overlay.remove(); overlay = null; }
     document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('message', onMessage);
     draw();
   }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+  // The page inside asks to be closed (a click on the blurred part around the cards, or Escape
+  // while it has the keyboard). Only our own page, on this same server, is listened to.
+  function onMessage(e) {
+    var frame = overlay && overlay.querySelector('iframe');
+    if (frame && e.origin === location.origin && e.source === frame.contentWindow && e.data && e.data.kww === 'close') close();
+  }
   function open() {
     if (overlay) return;
     css();
@@ -119,10 +133,12 @@
     var frame = document.createElement('iframe');
     frame.title = 'KwickWrapped';
     frame.src = root + 'KwickWrapped/Web/?embed=1';
-    overlay.appendChild(bar);
+    frame.setAttribute('allowtransparency', 'true');
     overlay.appendChild(frame);
+    overlay.appendChild(bar);
     document.body.appendChild(overlay);
     document.addEventListener('keydown', onKey, true);
+    window.addEventListener('message', onMessage);
     if (pill) { pill.remove(); pill = null; }
     x.focus();
   }

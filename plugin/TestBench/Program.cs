@@ -194,6 +194,9 @@ Check("plugin: lists its settings page", plugin.GetPages().Any(pg => typeof(Plug
     // shown an older year (the wording itself is tried in a browser, not here).
     Check("plugin: the settings page has the older-year note, hidden until it is needed",
         pageHtml.Contains("<p id=\"kwwOldYear\" style=\"display:none\"></p>") && pageHtml.Contains("function oldYearText(s, c)"));
+    // Under the Upload button the page says which file is uploaded right now.
+    Check("plugin: the settings page says which file is uploaded now",
+        pageHtml.Contains("id=\"kwwUploadNow\"") && pageHtml.Contains("function uploadNowText(s)"));
 }
 
 // Which year a Wrapped is for: the calendar year, except that January still belongs to the year
@@ -327,6 +330,9 @@ Check("page: /KwickWrapped/Web sends the browser on to /KwickWrapped/Web/", noSl
 var page = await Send(HttpMethod.Get, "/KwickWrapped/Web/");
 Check("page: the member page loads without a sign-in", page.R.StatusCode == HttpStatusCode.OK && page.R.Content.Headers.ContentType?.MediaType == "text/html" && Encoding.UTF8.GetString(page.Body).Contains("kwickwrapped.js"));
 Check("page: the member page holds no member data", !Encoding.UTF8.GetString(page.Body).Contains(uidA!));
+// Opened from the home-screen button the page is see-through, so Jellyfin shows from behind it.
+Check("page: inside Jellyfin's pop-up the member page is see-through",
+    Encoding.UTF8.GetString(page.Body).Contains("html.is-embed,html.is-embed body{background:transparent;}"));
 foreach (var (file, type) in new[] { ("kwickwrapped.js", "text/javascript"), ("kwickwrapped.css", "text/css") })
 {
     var f = await Send(HttpMethod.Get, "/KwickWrapped/Web/" + file);
@@ -344,6 +350,14 @@ Check("page: a browser holding an older build gets the new file", stale.R.Status
 
 var inj = await Send(HttpMethod.Get, "/KwickWrapped/Web/inject.js?v=1.0.0");
 Check("page: the home-button script is served", inj.R.StatusCode == HttpStatusCode.OK && inj.R.Content.Headers.ContentType?.MediaType == "text/javascript" && inj.Body.Length > 500);
+{
+    // The button opens the Wrapped on top of Jellyfin, blurred behind, and never sends the
+    // member to another page.
+    var script = Encoding.UTF8.GetString(inj.Body);
+    Check("page: the home button opens the Wrapped over Jellyfin, blurred behind, and never leaves it",
+        script.Contains("backdrop-filter:blur(") && script.Contains("KwickWrapped/Web/?embed=1")
+        && !script.Contains("location.href") && !script.Contains("location.assign") && !script.Contains("location.replace") && !script.Contains("window.open"));
+}
 foreach (var bad in new[] { "/KwickWrapped/Web/secret.txt", "/KwickWrapped/Web/..%2FPlugin.cs", "/KwickWrapped/Web/Configuration/configPage.html", "/KwickWrapped/Web/index.html/extra" })
 {
     var b = await Send(HttpMethod.Get, bad);
@@ -995,6 +1009,7 @@ if (nameOnly is not null)
         Check("source: an uploaded file takes over (auto)", (await st.SaveAsync(new MemoryStream(raw), CancellationToken.None)) is null && st.Source() == "upload" && st.Year() == Y && st.For(Guid.Empty, "zed", "B", "S") is null);
         mode = "count";
         Check("source: set to the plugin's own count, the uploaded file is kept but not shown", st.Source() == "count" && st.Year() == 2031 && st.Status().Contains("\"hasUpload\":true") && st.Status().Contains("\"hasBuilt\":true"));
+        Check("source: the status says when the uploaded file arrived", st.Status().Contains("\"uploadedAt\":\"20"));
         mode = "upload";
         Check("source: set to the uploaded file, that is what is shown", st.Source() == "upload" && st.Year() == Y);
         mode = "auto";

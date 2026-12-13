@@ -47,6 +47,7 @@
             <div class="verticalSection">
                 <h3>Or Upload A File Instead</h3>
                 <p class="fieldDescription">Only if you would rather make the numbers yourself: the KwickWrapped tool makes this file from your Tracearr history (kwickwrapped-YEAR-jellyfin.json; the project's README has the steps). Once a file is uploaded, members are shown it instead of this plugin's own count, unless Settings below says otherwise. Uploading a new one replaces the old one.</p>
+                <p id="kwwUploadNow" style="border-left:4px solid #0869fc;padding:.5em .9em;margin:.2em 0 1em;"></p>
                 <input type="file" id="kwwFile" accept=".json,application/json" />
                 <button is="emby-button" type="button" id="kwwUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload File</span></button>
                 <p id="kwwUploadNote"></p>
@@ -213,8 +214,21 @@
                 el.style.cssText = say.warn ? 'border-left:4px solid #e8a33d;background:rgba(232,163,61,.14);padding:.7em 1em;border-radius:4px;' : '';
             }
 
+            // Under "Or Upload A File Instead": which file is uploaded right now, in plain words.
+            function uploadNowText(s) {
+                if (!s || !s.hasUpload) { return 'No file is uploaded right now.'; }
+                var when = s.uploadedAt ? new Date(s.uploadedAt).toLocaleString() : 'time unknown';
+                if (s.source !== 'upload') {
+                    return 'A file is uploaded (' + when + '), but members are not shown it: Settings says to use this plugin\'s own count.';
+                }
+                if (!s.loaded) { return 'A file is uploaded (' + when + '), but it cannot be read. Upload it again.'; }
+                return 'Uploaded now: KwickWrapped ' + s.year + ', covering through ' + (s.through || 'unknown') + ', '
+                    + s.accounts + (s.accounts === 1 ? ' account' : ' accounts') + '. Uploaded ' + when + '. This is the file members are shown.';
+            }
+
             function showStatus(s) {
                 var el = $('kwwStatus');
+                $('kwwUploadNow').textContent = s ? uploadNowText(s) : '';
                 if (!s) { el.textContent = 'Could not read the status.'; return; }
                 shown = s;
                 showOldYear();

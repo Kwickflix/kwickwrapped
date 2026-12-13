@@ -115,6 +115,12 @@ public sealed class WrappedStore
             var mode = (Mode() ?? string.Empty).Trim().ToLowerInvariant();
             w.WriteString("mode", mode is "upload" or "count" ? mode : "auto");
             w.WriteBoolean("hasUpload", File.Exists(_uploaded));
+            if (File.Exists(_uploaded))
+            {
+                // When the uploaded file arrived, whether or not it is the one being shown.
+                w.WriteString("uploadedAt", File.GetLastWriteTimeUtc(_uploaded).ToString("o"));
+            }
+
             w.WriteBoolean("hasBuilt", File.Exists(_built));
             if (d is not null)
             {

@@ -14,13 +14,17 @@
 <style>
   html,body{margin:0;min-height:100%;background:#1b1a18;color:#dbcfb7;font-family:"Outfit","Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
   body{padding:18px 12px 24px;}
-  body.is-embed{padding:10px 8px 14px;}
+  /* Inside Jellyfin's pop-up the page is see-through, so Jellyfin shows through from behind
+     (the pop-up blurs it). The room at the top is for the pop-up's Close button. */
+  html.is-embed,html.is-embed body{background:transparent;}
+  html.is-embed{color-scheme:dark;}
+  body.is-embed{padding:56px 8px 14px;}
   /* Inside Jellyfin's pop-up the whole story fits the window, so there is no scroll bar. */
   body.is-embed .kww{padding:0 0 4px;}
-  /* The number taken off is everything around the card: the Close bar, the Back / Next row and
-     the Save Picture row under it. If the buttons change size, measure again. */
-  @media (min-width:561px){body.is-embed .kww-frame{height:min(max(360px,calc(100vh - 142px)),740px);}}
-  @media (max-width:560px){body.is-embed .kww-frame{height:min(max(360px,calc(100svh - 144px)),168vw);}}
+  /* The number taken off is everything around the card: the room for the Close button above it,
+     the Back / Next row and the Save Picture row under it. If the buttons change size, measure again. */
+  @media (min-width:561px){body.is-embed .kww-frame{height:min(max(360px,calc(100vh - 186px)),740px);}}
+  @media (max-width:560px){body.is-embed .kww-frame{height:min(max(360px,calc(100svh - 192px)),168vw);}}
   .kww-frame.kwwx-auto:focus-visible{outline:none;}
   #app{max-width:1100px;margin:0 auto;}
   .kwwx-wait{max-width:520px;margin:18vh auto 0;text-align:center;color:#a89e8b;font-weight:600;}
@@ -35,7 +39,21 @@
   'use strict';
   var app = document.getElementById('app');
   var embed = /[?&]embed=1/.test(location.search);
-  if (embed) document.body.classList.add('is-embed');
+  if (embed) {
+    document.documentElement.classList.add('is-embed');
+    document.body.classList.add('is-embed');
+    // Inside Jellyfin's pop-up: a click on the blurred part around the cards closes it, and so
+    // does Escape (unless the Share panel is open, which closes itself first).
+    var shut = function () { try { window.parent.postMessage({ kww: 'close' }, location.origin); } catch (e) { /* not in a pop-up */ } };
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t === document.documentElement || t === document.body || t === app
+          || (t.classList && (t.classList.contains('kww') || t.classList.contains('kww-stage') || t.classList.contains('kwwx-wait')))) { shut(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !document.querySelector('.kww-sheet')) { shut(); }
+    });
+  }
 
   function say(text, linkText, linkHref) {
     app.textContent = '';
