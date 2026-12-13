@@ -197,16 +197,26 @@ screen with one video in it, "Your KwickWrapped" and the year. Pressing play
 shows each member their own. Unticking the setting takes the library away
 again.
 
-- **How long, how big.** About a minute and a half of video per member. On
-  the test PC each took ten to fifteen seconds to make and came to 6 to 9 MB.
-  A server with a few hundred members needs an hour or two the first time,
+- **Who gets one.** Every account that is on your Jellyfin now and has
+  numbers for the year. Accounts that were removed during the year get none,
+  so the count on the page can be well under the number of accounts in the
+  year's numbers. One more video, for "everyone", is shown to anybody
+  without their own.
+- **How long, how big.** About a minute and a half of video per member, 6 to
+  9 MB each. On the test PC each took ten to fifteen seconds to make. One
+  real Linux server went at about a minute a video, by the page's own
+  estimate, so a few hundred members can take a few hours the first time,
   and a few gigabytes of room. It stops by itself, and says so, if the disk
   gets down to 700 MB free.
 - **They keep themselves up to date.** When the year is worked out again (or
   another file is uploaded) only the members whose numbers changed get a new
   video. **Make The Videos Now** starts it straight away, **Stop Making
   Them** stops it (what is made is kept), and **Make Them All Again** is for
-  when a video looks wrong.
+  when a video looks wrong. **Remove The Videos** deletes them; they are not
+  made again until you press Make The Videos Now.
+- **To have them ready before members see anything,** leave Show It On TVs
+  unticked and press **Make The Videos Now**. Tick the box when they are
+  done.
 - **The last slide has a QR code** a member can point a phone at to see their
   cards and save their picture. It points at the cards page on your Jellyfin,
   at the address you open the plugin's page with. **Address Behind The QR
@@ -239,9 +249,10 @@ weak to make them itself.
    python make_videos.py --data "C:\Users\you\Downloads\kwickwrapped-2026-jellyfin.json"
    ```
 
-   It writes one video per account into `out/tv/YEAR/`, plus `everyone.mp4`
-   (the whole server's year, shown to anybody without a video of their own)
-   and `poster.jpg`. About ten seconds and 5 to 8 MB per account. Add
+   It writes one video per account that still exists on your Jellyfin into
+   `out/tv/YEAR/` (`--all` for every account in the file), plus
+   `everyone.mp4` (the whole server's year, shown to anybody without a video
+   of their own) and `poster.jpg`. About ten seconds and 5 to 8 MB per account. Add
    `--limit 3` to make just three so you can look first. A video is only
    made again when that account's numbers change.
 4. On the plugin's page untick **Make The Videos On This Server**, then under
@@ -298,8 +309,10 @@ uploaded file is what members are shown from then on, in place of the
 plugin's own count (**Where The Numbers Come From** on the plugin's page
 changes that). The plugin never talks to Tracearr.
 
-1. **Get the project and Python** as in the TV recap above. The data file
-   needs nothing else installed.
+1. **Get the project and Python** as in step 1 of "Making the videos on a
+   computer instead" above. The data file needs only Python itself: no
+   ffmpeg and none of the `pip install` line (but see the time zone note
+   under the settings table).
 
 2. **Get an API key from Tracearr.** In Tracearr open **Settings** and
    generate an API key. The tool only ever reads history with it. (Your own
@@ -394,8 +407,9 @@ copied from Tracearr) and `out/` (the data file and the videos).
 | `exclude_titles` | Titles to leave out of everybody's Wrapped |
 | `device_names` | Names for apps the tool does not know, such as your own: `{"myapp": "My App"}` matches any app Tracearr calls something with "myapp" in it |
 
-All but `timezone`, `brand` and `share_page` only matter when the tool makes
-the data file. What is typed on the plugin's page (name, address, community
+If you only use the tool to make videos, the ones that matter are `brand`,
+`timezone`, `jellyfin_url` and `share_page`. The rest are for making the
+data file. What is typed on the plugin's page (name, address, community
 links) wins over what an uploaded file carries.
 
 Time zones outside the United States need Python's time zone data on
@@ -434,6 +448,10 @@ Tested, on Jellyfin 12.4:
   plugin's page, at phone width. The QR code was compared square for square
   with a well-known QR library, over nineteen addresses of every size it
   can hold.
+- **The video maker starting on one real Linux server** (1.3.0.0): it found
+  Jellyfin's own video tool and drawing library there, made the shared video
+  and the first members' videos, and showed its progress on the plugin's
+  page. The run had not finished when this was written.
 - **The plugin's sums against the tool's.** The same plays were handed to
   both, and every account's year had to come out identical: on the made-up
   sample (about 10,000 plays) and on one real server's whole year of plays.
@@ -478,13 +496,16 @@ Not tested:
   has trimmed, or one written by an older version of it. The real one tested
   was written the same day, by version 19, so "the months before the record
   starts" were months that plugin had never seen, not months it had deleted.
-- **The plugin's own counting, and the server making the videos, on a Linux
-  or Docker Jellyfin.** The test server ran on Windows. The video maker uses
-  only what Jellyfin itself carries on every system (its ffmpeg and its
-  drawing library), and if either is missing the plugin's page says so in
-  plain words and nothing else is affected.
-- **Making the videos for hundreds of members in one go.** The test server
-  had three to make. The times above are from that.
+- **The plugin's own counting on a Linux or Docker Jellyfin, and the video
+  maker in Docker.** The test server ran on Windows; on one real Linux
+  server the video maker was seen starting and making videos (above), and
+  nothing else was looked at there. The video maker uses only what Jellyfin
+  itself carries on every system (its ffmpeg and its drawing library), and
+  if either is missing the plugin's page says so in plain words and nothing
+  else is affected.
+- **A whole run of hundreds of videos, seen through to the end.** The test
+  server had three to make. A long run was seen starting on a real server,
+  not finishing.
 - The home-screen button's pop-up in the phone apps (it was tried in a
   browser on the test server).
 - How long the catch-up from Jellyfin's own memory takes on a big server
