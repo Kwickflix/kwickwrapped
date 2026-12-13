@@ -83,6 +83,13 @@ CHANGELOG = {
                "plugin's page to have it done. Tested against a record written by Playback Reporting itself.",
     "1.2.2.0": "The plugin's page now says who made it, with a link to the Kwickflix store. Nothing else "
                "changes: no new settings, and nothing members see is different.",
+    "1.3.0.0": "The server now makes the TV recap videos itself: tick Show It On TVs and every member's "
+               "video is made in the background with Jellyfin's own video tool and kept up to date, with "
+               "nothing to upload (videos made on a PC can still be uploaded). New Room On The Server "
+               "section: see how much each year takes and delete a year's videos, or everything kept for "
+               "that year. The home-screen button opens the Wrapped over a blurred Jellyfin instead of "
+               "leaving it. The plugin's page shows which data file is uploaded and warns when it is for "
+               "an older year.",
 }
 PACKAGE = {
     "guid": GUID,

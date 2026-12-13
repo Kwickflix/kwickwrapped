@@ -90,8 +90,10 @@ Good to know:
 ### What members see, and what is private
 
 - Members see a KwickWrapped button on Jellyfin's home screen in a web
-  browser and the phone apps, and can come back to it any time. The page
-  address above also works on its own, so you can post it.
+  browser and the phone apps, and can come back to it any time. Pressing it
+  opens their Wrapped on top of Jellyfin, with the home screen blurred
+  behind it, so nobody leaves Jellyfin; closing it puts them back where they
+  were. The page address above also works on its own, so you can post it.
 - Each member only ever gets their own.
 - The button is added by slipping one small script into Jellyfin's own web
   page as it is served. No Jellyfin file is changed, and unticking the
@@ -137,14 +139,17 @@ Worth knowing:
 - **What starts again with a new year's cards:** the home-screen button
   comes back at full size for members who had shrunk it. **Who Has Looked**
   starts from nothing (last year's counts stay in their own file on the
-  server). The TV library goes away until that year's videos are uploaded,
-  and when they are, last year's videos are removed from the server. The
-  one-time Android TV message goes out again.
+  server). The TV library goes away until that year's videos are ready (the
+  server makes them by itself, see the TV recap below), and when they are,
+  last year's videos are removed from the server. The one-time Android TV
+  message goes out again.
 - **If you upload a file instead** (the Tracearr way, below), the plugin
   never changes it and the nightly work stands aside. The file you uploaded
   stays until you upload another or press **Remove The Uploaded File**. So
   next December do one or the other, or members are still shown the old
-  year. The tool works on the current calendar year unless told otherwise:
+  year. The plugin's page says which file is uploaded, and warns you when
+  members are being shown an older year than the one being counted. The tool
+  works on the current calendar year unless told otherwise:
   to make last year's finished file in January, name the year
   (`python pull.py 2026`, then `python compute.py 2026`).
 
@@ -172,13 +177,52 @@ administrators are not counted.
 
 Everything below is optional.
 
-## The TV recap (optional, needs a computer)
+## The TV recap (optional)
 
 The Jellyfin apps on TVs (Android TV, Fire TV, Roku, Apple TV and the rest)
-cannot show the cards, but every one of them can play a video. A small tool
-in this project (Python scripts, run on your own computer) makes each member
-a short full-HD video of their year, and the plugin plays each member their
-own.
+cannot show the cards, but every one of them can play a video. So the plugin
+makes each member a short full-HD video of their year, on the server, and
+plays each member their own.
+
+1. On the plugin's page tick **Show It On TVs** and save.
+
+That is all. The server starts making the videos a few seconds later, with
+the video tool Jellyfin already has (its own ffmpeg), one at a time and at a
+low priority so members watching are not slowed down. The page shows how far
+it has got, and you can leave the page: it carries on. As soon as the first
+video is made, members find a library called **KwickWrapped** on their home
+screen with one video in it, "Your KwickWrapped" and the year. Pressing play
+shows each member their own. Unticking the setting takes the library away
+again.
+
+- **How long, how big.** About a minute and a half of video per member. On
+  the test PC each took ten to fifteen seconds to make and came to 6 to 9 MB.
+  A server with a few hundred members needs an hour or two the first time,
+  and a few gigabytes of room. It stops by itself, and says so, if the disk
+  gets down to 700 MB free.
+- **They keep themselves up to date.** When the year is worked out again (or
+  another file is uploaded) only the members whose numbers changed get a new
+  video. **Make The Videos Now** starts it straight away, **Stop Making
+  Them** stops it (what is made is kept), and **Make Them All Again** is for
+  when a video looks wrong.
+- **The last slide has a QR code** a member can point a phone at to see their
+  cards and save their picture. It points at the cards page on your Jellyfin,
+  at the address you open the plugin's page with. **Address Behind The QR
+  Code** in the settings changes it (type `none` for no code). Set it if you
+  reach Jellyfin by a different address than your members do.
+- The slides carry your server's name (or **Name Shown On The Cards**), the posters
+  from your own library, and music made by the plugin itself. Nothing is
+  fetched from the internet.
+- The video file names are a scramble of the account name, so the folder does
+  not list who is who.
+- Untick **Make The Videos On This Server** if you would rather make them on
+  a computer and upload them (next).
+
+### Making the videos on a computer instead
+
+The same videos can be made by a small tool in this project (Python scripts,
+run on your own computer) and uploaded. Worth it only if your server is too
+weak to make them itself.
 
 1. Get this project onto your computer: press the green **Code** button on
    GitHub and choose **Download ZIP**, then unzip it (or `git clone` it).
@@ -198,27 +242,23 @@ own.
    and `poster.jpg`. About ten seconds and 5 to 8 MB per account. Add
    `--limit 3` to make just three so you can look first. A video is only
    made again when that account's numbers change.
-4. On the plugin's page, under **On TVs**, press **Upload Videos**, select
-   every file in `out/tv/YEAR/` and choose Open. Files already on the server
-   are skipped, so it is safe to do again.
+4. On the plugin's page untick **Make The Videos On This Server**, then under
+   **On TVs** open **Made the videos on a PC instead?**, press **Upload
+   Videos**, select every file in `out/tv/YEAR/` and choose Open. Files
+   already on the server are skipped, so it is safe to do again.
 5. Tick **Show It On TVs** and save.
-
-Members then find a library called **KwickWrapped** on their home screen
-with one video in it, "Your KwickWrapped" and the year. Pressing play shows
-each member their own. Unticking the setting takes the library away again.
 
 To put your own name on the slides and a QR code at the end, copy
 `config.example.json` to `config.json` first and set `brand`, `timezone`
 and `jellyfin_url` (the posters are read from there, and the QR code points
 at the cards page on it; `share_page` sends people somewhere else). Without
 it the slides use your server's name, letter tiles instead of posters and no
-QR code. The Tracearr lines can stay as they are. The video file names are a
-scramble of the account name, so the folder does not list who is who.
+QR code. The Tracearr lines can stay as they are. Videos made this way are a
+snapshot: make and upload them again when you want them to catch up with the
+cards.
 
-Good to know:
+### Good to know, either way
 
-- The videos are a snapshot. Make and upload them again when you want them
-  to catch up with the cards.
 - A member whose app cannot play the file as it is (Jellyfin has to convert
   it) is shown the shared "everyone" video, not their own.
 - For the first few seconds after Jellyfin restarts, everybody gets the
@@ -228,6 +268,23 @@ Good to know:
 - **Tell Members On Android TV** sends one on-screen message per member, the
   first time their Android TV app opens after the videos are ready. Other TV
   apps do not show such messages.
+
+## Room on the server
+
+The plugin's page has a **Room On The Server** section. It lists what
+KwickWrapped keeps in Jellyfin's data folder, year by year, and how much room
+each takes: the recap videos (by far the biggest part), the record of plays,
+the counts of who looked, and the year's numbers.
+
+- **Delete The (year) Videos** removes that year's recap videos and nothing
+  else. For the year being shown, the TV library goes away with them and they
+  are not made again until you press **Make The Videos Now**.
+- **Delete Everything For (year)** removes the videos, the record of what
+  members watched that year, the counts of who looked and the year's
+  numbers. Members no longer have a Wrapped for that year.
+
+Deleting cannot be undone. To keep a year's numbers first, press **Download
+The Data File**.
 
 ## Using Tracearr's history instead (optional)
 
@@ -363,8 +420,18 @@ one from some other record.
 
 Tested, on Jellyfin 12.4:
 
-- The plugin's own checks (`python tool/test_plugin.py --sample`, 191 of
-  them).
+- The plugin's own checks (`python tool/test_plugin.py --sample`, 221 of
+  them when ffmpeg is on the computer, so that real videos are made).
+- **The server making the videos itself** (1.3.0.0), on a Jellyfin 12.4 test
+  server on Windows with made-up accounts: ticking Show It On TVs and
+  nothing else, the videos were made with Jellyfin's own ffmpeg and its own
+  drawing library, with real posters from the library and the QR code; the
+  TV library appeared; each test account was played its own video and
+  nobody in particular the shared one. Stop, Make Them All Again, deleting a
+  year's videos and deleting everything for a year were pressed on the
+  plugin's page, at phone width. The QR code was compared square for square
+  with a well-known QR library, over nineteen addresses of every size it
+  can hold.
 - **The plugin's sums against the tool's.** The same plays were handed to
   both, and every account's year had to come out identical: on the made-up
   sample (about 10,000 plays) and on one real server's whole year of plays.
@@ -409,8 +476,15 @@ Not tested:
   has trimmed, or one written by an older version of it. The real one tested
   was written the same day, by version 19, so "the months before the record
   starts" were months that plugin had never seen, not months it had deleted.
-- **The plugin's own counting on a Linux or Docker Jellyfin.** The test
-  server ran on Windows.
+- **The plugin's own counting, and the server making the videos, on a Linux
+  or Docker Jellyfin.** The test server ran on Windows. The video maker uses
+  only what Jellyfin itself carries on every system (its ffmpeg and its
+  drawing library), and if either is missing the plugin's page says so in
+  plain words and nothing else is affected.
+- **Making the videos for hundreds of members in one go.** The test server
+  had three to make. The times above are from that.
+- The home-screen button's pop-up in the phone apps (it was tried in a
+  browser on the test server).
 - How long the catch-up from Jellyfin's own memory takes on a big server
   with a large library. It ran in a blink on the small test one.
 - The music card itself on a running server. It needs an hour of music
@@ -435,9 +509,16 @@ You only need this if you change the plugin's code or the cards.
   `"plugin_repo_url"` (your own web address) or `"github_repo"`
   (`"you/your-fork"`) in `config.json` so the manifest points at where you
   will put the zip.
+- The plugin draws the video slides with SkiaSharp, the drawing library
+  Jellyfin already carries, so it is not packed into the zip. The build
+  takes SkiaSharp 3.119.4 (the one Jellyfin 12.4 has) from NuGet, or uses
+  your server's own copy if you put its `SkiaSharp.dll` (and, for the test
+  bench, `libSkiaSharp`) in `plugin/lib/`. Only the second way has been
+  tried here.
 - `python tool/test_plugin.py --sample` runs the built plugin on the test
   bench. Part of it hands the same made-up plays to the tool and to the
   plugin and checks that both work out the same year for every account.
+  With ffmpeg on the computer it also makes a few real videos.
 - `python tool/make_sample.py` writes the made-up sample again.
 
 Raise the version in the plugin's `.csproj` (both lines) for every change
@@ -446,6 +527,10 @@ you publish, or Jellyfin will not see it as an update.
 ## Licence
 
 GPL-3.0. See [LICENSE](LICENSE).
+
+The recap videos are set in the Roboto typeface, which the plugin carries
+inside it. Roboto is under the Apache License 2.0; its licence is in
+`plugin/Jellyfin.Plugin.KwickWrapped/Video/Fonts/LICENSE-Roboto.txt`.
 
 KwickWrapped is not part of, or endorsed by, Jellyfin, Tracearr or the
 Playback Reporting plugin.

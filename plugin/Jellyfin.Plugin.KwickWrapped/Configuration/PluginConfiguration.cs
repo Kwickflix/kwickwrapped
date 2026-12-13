@@ -86,6 +86,26 @@ public class PluginConfiguration : BasePluginConfiguration
     /// </summary>
     public bool ShowOnTv { get; set; } = false;
 
+    /// <summary>
+    /// Make the recap videos on this server (added in 1.3.0.0), with the drawing code and the
+    /// ffmpeg every Jellyfin already has: one for each member in the year's numbers, made again
+    /// by themselves when the numbers change. On by default; it only does anything while "Show
+    /// It On TVs" is on. Off = the videos are made on a PC with the tool and uploaded.
+    /// </summary>
+    public bool TvMakeHere { get; set; } = true;
+
+    /// <summary>
+    /// The address behind the QR code on the video's last slide: the page where a member sees
+    /// their cards on a phone. Empty = no QR code is drawn.
+    /// </summary>
+    public string TvPage { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Set when the administrator deletes a year's videos on the plugin's page: that year's
+    /// videos are not made again by themselves (pressing "Make The Videos Now" clears it).
+    /// </summary>
+    public int TvSkipYear { get; set; } = 0;
+
     /// <summary>The name of that library, as members see it on the TV home screen.</summary>
     public string TvLibraryName { get; set; } = "KwickWrapped";
 

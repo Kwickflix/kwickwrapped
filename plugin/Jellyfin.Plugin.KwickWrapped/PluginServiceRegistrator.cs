@@ -33,6 +33,10 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<PastPlays>();
         serviceCollection.AddSingleton<BuildService>();
 
+        // Making the recap videos on this server (1.3.0.0), so nobody has to make and upload them.
+        serviceCollection.AddSingleton<VideoMaker>();
+        serviceCollection.AddHostedService(services => services.GetRequiredService<VideoMaker>());
+
         serviceCollection.AddSingleton<TvPlaybackFilter>();
         serviceCollection.Configure<MvcOptions>(options => options.Filters.AddService<TvPlaybackFilter>());
     }

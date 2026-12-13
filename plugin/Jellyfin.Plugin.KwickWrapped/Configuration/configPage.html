@@ -29,7 +29,7 @@
                 <p id="kwwBuildNote"></p>
                 <button is="emby-button" type="button" id="kwwPast" class="raised emby-button"><span>Look At The Past Again</span></button>
                 <button is="emby-button" type="button" id="kwwDownload" class="raised emby-button"><span>Download The Data File</span></button>
-                <div class="fieldDescription" style="margin-top:.6em">Look At The Past Again re-reads the part of the year from before this plugin was installed (worth doing if you have since added the Playback Reporting plugin's record, or fixed a library). The data file is only needed for the TV recap videos, which the KwickWrapped tool makes on a computer.</div>
+                <div class="fieldDescription" style="margin-top:.6em">Look At The Past Again re-reads the part of the year from before this plugin was installed (worth doing if you have since added the Playback Reporting plugin's record, or fixed a library). The data file is a copy of every account's numbers, to keep.</div>
             </div>
 
             <div class="verticalSection">
@@ -56,13 +56,29 @@
 
             <div class="verticalSection">
                 <h3>On TVs</h3>
-                <p class="fieldDescription">TV apps (Android TV, Fire TV, Roku and the rest) cannot show the cards, but they can all play a video. The KwickWrapped tool makes each member a short recap video. Upload them here and switch on Show It On TVs below: members then find a library with one video in it, and pressing play shows each member their own year.</p>
+                <p class="fieldDescription">TV apps (Android TV, Fire TV, Roku and the rest) cannot show the cards, but they can all play a video. Switch on Show It On TVs (Settings, below) and this server makes each member a short recap video by itself. Members then find a library with one video in it, and pressing play shows each member their own year. There is nothing to upload.</p>
                 <p id="kwwTvStatus">Checking&hellip;</p>
-                <input type="file" id="kwwTvFiles" accept=".mp4,.jpg,video/mp4,image/jpeg" multiple />
-                <div class="fieldDescription">Open the tool's out/tv/YEAR folder, select every file in it (Ctrl+A) and choose Open. Files already here are skipped, so it is safe to do again.</div>
-                <button is="emby-button" type="button" id="kwwTvUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload Videos</span></button>
-                <p id="kwwTvNote"></p>
+                <p id="kwwTvMaking" style="border-left:4px solid #0869fc;padding:.5em .9em;margin:.2em 0 1em;display:none"></p>
+                <button is="emby-button" type="button" id="kwwTvMake" class="raised button-submit block emby-button"><span>Make The Videos Now</span></button>
+                <button is="emby-button" type="button" id="kwwTvStop" class="raised block emby-button" style="display:none;margin-top:.8em"><span>Stop Making Them</span></button>
+                <p id="kwwTvMakeNote"></p>
+                <button is="emby-button" type="button" id="kwwTvAgain" class="raised emby-button"><span>Make Them All Again</span></button>
                 <button is="emby-button" type="button" id="kwwTvRemove" class="raised emby-button"><span>Remove The Videos</span></button>
+                <div class="fieldDescription" style="margin-top:.6em">The videos keep themselves up to date: a member's video is made again when their numbers change. The first time takes a while (about a quarter of a minute for each member), one at a time and at a low priority so members watching are not slowed down. Make Them All Again is only for when a video looks wrong.</div>
+                <details style="margin-top:1.2em">
+                    <summary style="cursor:pointer">Made the videos on a PC instead? Upload them here</summary>
+                    <p class="fieldDescription">Only if you would rather make them with the KwickWrapped tool on a computer. Open the tool's out/tv/YEAR folder, select every file in it (Ctrl+A) and choose Open. Files already here are skipped, so it is safe to do again.</p>
+                    <input type="file" id="kwwTvFiles" accept=".mp4,.jpg,video/mp4,image/jpeg" multiple />
+                    <button is="emby-button" type="button" id="kwwTvUpload" class="raised block emby-button" style="margin-top:.8em"><span>Upload Videos</span></button>
+                    <p id="kwwTvNote"></p>
+                </details>
+            </div>
+
+            <div class="verticalSection">
+                <h3>Room On The Server</h3>
+                <p class="fieldDescription">What KwickWrapped keeps in Jellyfin's data folder, year by year, and how much room it takes. The videos are the big part (about 8 MB each). Delete a year you are finished with to get the room back. Deleting cannot be undone.</p>
+                <div id="kwwStorage">Checking&hellip;</div>
+                <p id="kwwStorageNote"></p>
             </div>
 
             <form id="KwickWrappedConfigForm">
@@ -122,7 +138,19 @@
                             <input id="ShowOnTv" name="ShowOnTv" type="checkbox" is="emby-checkbox" />
                             <span>Show It On TVs</span>
                         </label>
-                        <div class="fieldDescription checkboxFieldDescription">Adds a library holding one video, "Your KwickWrapped" and the year. Nothing appears until the videos are uploaded. Switching this off takes the library away again.</div>
+                        <div class="fieldDescription checkboxFieldDescription">Adds a library holding one video, "Your KwickWrapped" and the year. It appears as soon as the first video is made. Switching this off takes the library away again.</div>
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="TvMakeHere" name="TvMakeHere" type="checkbox" is="emby-checkbox" />
+                            <span>Make The Videos On This Server</span>
+                        </label>
+                        <div class="fieldDescription checkboxFieldDescription">While Show It On TVs is on, this server makes each member's video and keeps them up to date by itself. Switch this off only if you would rather make them on a PC with the tool and upload them.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="TvPage">Address Behind The QR Code</label>
+                        <input id="TvPage" name="TvPage" type="text" is="emby-input" maxlength="213" autocomplete="off" />
+                        <div class="fieldDescription" id="kwwTvPageNote">The last slide of each video shows a QR code a member can point a phone at to see their cards and save their picture.</div>
                     </div>
                     <div class="inputContainer">
                         <label class="inputLabel inputLabelUnfocused" for="TvLibraryName">Name Of The TV Library</label>
@@ -382,28 +410,176 @@
 
             // ---------------------------------------------------------------- On TVs
             var tvBusy = false;
+            var tvTimer = null;
             function megabytes(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB'; }
+            // Small sizes too (the records are a few KB); "megabytes" above never says less than 1 MB.
+            function size(n) { return n >= 1048576 ? megabytes(n) : (n >= 1024 ? Math.round(n / 1024) + ' KB' : (n > 0 ? '1 KB' : 'nothing')); }
+            function minutes(seconds) {
+                var m = Math.round(seconds / 60);
+                return seconds < 90 ? 'about a minute' : (m < 100 ? 'about ' + m + ' minutes' : 'about ' + Math.round(m / 60) + ' hours');
+            }
+            // The line about making the videos on this server: how far along, or how the last run went.
+            function makingText(t) {
+                var m = t.making || {};
+                if (m.running) {
+                    var left = m.made > 0 && m.seconds > 0 ? (m.total - m.at) * (m.seconds / m.made) : 0;
+                    return (m.step || 'Making the videos') + ': ' + m.at + ' of ' + m.total + ' done'
+                        + (m.kept ? ' (' + m.kept + ' were already up to date)' : '') + (m.failed ? ', ' + m.failed + ' could not be made' : '') + '. '
+                        + (left > 20 ? minutes(left).replace(/^a/, 'A') + ' left. ' : '') + 'You can leave this page; it carries on.';
+                }
+                if (!m.tool) { return 'Jellyfin\'s video tool (ffmpeg) was not found on this server, so the videos cannot be made here. Jellyfin\'s Dashboard, Playback, Transcoding shows where it looks for it.'; }
+                if (m.skipped) { return ''; }
+                if (m.problem) { return m.problem; }
+                if (m.last && m.lastYear === t.year) {
+                    var when = new Date(m.last).toLocaleString();
+                    if (m.lastMade) { return 'Made ' + m.lastMade + (m.lastMade === 1 ? ' video' : ' videos') + ' in ' + minutes(m.lastSeconds || 0) + ', finished ' + when + '.' + (m.lastKept ? ' ' + m.lastKept + ' were already up to date.' : ''); }
+                    if (m.lastKept) { return 'Every video is up to date (checked ' + when + ').'; }
+                }
+                return '';
+            }
             function showTv(t) {
-                var el = $('kwwTvStatus');
-                if (!t || !t.loaded) { el.textContent = 'The year has to be worked out (or a file uploaded) first, then the videos.'; return; }
-                var have = t.with + ' of ' + t.accounts + ' accounts have a video here (' + megabytes(t.bytes || 0) + ' in all). ';
-                if (!t.with && !t.everyone) { have = 'No videos are uploaded yet. '; }
-                else if (!t.everyone) { have += 'The video for everyone else (everyone.mp4) is missing, and it is needed. '; }
+                var el = $('kwwTvStatus'), line = $('kwwTvMaking');
+                if (!t || !t.loaded) {
+                    el.textContent = 'The year has to be worked out (or a file uploaded) first, then the videos.';
+                    line.style.display = 'none';
+                    return;
+                }
+                var m = t.making || {};
+                var have = t.ready + ' of ' + t.members + (t.members === 1 ? ' member has' : ' members have') + ' their own video (' + megabytes(t.bytes || 0) + ' in all). ';
+                if (!t.ready && !t.everyone) { have = 'No videos are here yet. '; }
+                else if (!t.everyone) { have += 'The video for everyone else is missing, and it is needed. '; }
+                var waiting = !m.here ? 'Show It On TVs is on, and it starts as soon as the videos are uploaded.'
+                    : (m.running ? 'Show It On TVs is on. The library appears as soon as the first video is made.'
+                        : (m.skipped ? 'Show It On TVs is on, but this year\'s videos were deleted here. Press Make The Videos Now to make them again.'
+                            : 'Show It On TVs is on. The videos are made by themselves; press Make The Videos Now to start straight away.'));
                 var state = {
                     off: 'Show It On TVs is off, so TVs show nothing.',
-                    waiting: 'Show It On TVs is on, and it starts as soon as the videos are uploaded.',
+                    waiting: waiting,
                     starting: 'Show It On TVs is on. Jellyfin is still listing the video: look again in a minute.',
                     showing: 'It is showing: members find the library on their home screen, with one video, "Your KwickWrapped ' + t.year + '".',
                     nameTaken: 'Another library already has that name. Type a different name below and save.',
                     error: 'The library could not be set up. Jellyfin\'s log has the reason.'
                 }[t.state] || '';
                 el.textContent = have + state;
+                var say = makingText(t);
+                line.textContent = say;
+                line.style.display = say ? '' : 'none';
+                $('kwwTvStop').style.display = m.running ? '' : 'none';
+                $('kwwTvMake').style.display = m.running ? 'none' : '';
+                if (m.running) {
+                    if (!tvTimer) { tvTimer = setInterval(loadTv, 2000); }
+                } else if (tvTimer) {
+                    clearInterval(tvTimer); tvTimer = null;
+                    loadStorage();
+                }
             }
             function loadTv() {
                 return fetch(ApiClient.getUrl('KwickWrapped/Tv/Status'), { headers: { Authorization: auth() }, cache: 'no-store' })
                     .then(function (r) { return r.ok ? r.json() : null; })
                     .then(function (t) { if (t) { showTv(t); } else { $('kwwTvStatus').textContent = 'Could not read the TV status.'; } return t; },
                         function () { $('kwwTvStatus').textContent = 'Could not read the TV status.'; return null; });
+            }
+            // Ask the server to do something about the videos, and show what it says back.
+            function tvPost(path, note, failed) {
+                return fetch(ApiClient.getUrl(path), { method: 'POST', headers: { Authorization: auth() } })
+                    .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }, function () { return { ok: r.ok, body: null }; }); })
+                    .then(function (res) {
+                        if (!res.ok) { note.textContent = (res.body && res.body.message) || failed; return; }
+                        note.textContent = '';
+                        showTv(res.body);
+                    }, function () { note.textContent = failed + ' The connection failed.'; });
+            }
+            $('kwwTvMake').addEventListener('click', function () {
+                $('kwwTvMakeNote').textContent = 'Starting…';
+                tvPost('KwickWrapped/Tv/Make', $('kwwTvMakeNote'), 'It could not be started.');
+            });
+            $('kwwTvStop').addEventListener('click', function () {
+                $('kwwTvMakeNote').textContent = 'Stopping…';
+                tvPost('KwickWrapped/Tv/Make/Stop', $('kwwTvMakeNote'), 'It could not be stopped.');
+            });
+            $('kwwTvAgain').addEventListener('click', function () {
+                confirmThen('Make every video again from the start, even the ones that are up to date? Members can keep watching the old ones meanwhile.',
+                    'Make Them All Again', function () {
+                        $('kwwTvMakeNote').textContent = 'Starting…';
+                        tvPost('KwickWrapped/Tv/Make?again=1', $('kwwTvMakeNote'), 'It could not be started.');
+                    });
+            });
+
+            // ---------------------------------------------------------------- room on the server
+            function showStorage(s) {
+                var box = $('kwwStorage');
+                box.textContent = '';
+                if (!s) { box.textContent = 'Could not read how much room is used.'; return; }
+                if (!s.years.length) { box.textContent = 'Nothing is kept yet.'; return; }
+                s.years.forEach(function (y) {
+                    var row = document.createElement('div');
+                    row.style.cssText = 'border-top:1px solid rgba(128,128,128,.35);padding:.8em 0;';
+                    var head = document.createElement('div');
+                    var b = document.createElement('b');
+                    b.textContent = y.year + ': ' + size(y.bytes);
+                    head.appendChild(b);
+                    var tags = [];
+                    if (y.showing) { tags.push('the year members are shown now'); }
+                    if (y.counting) { tags.push('being counted now'); }
+                    if (tags.length) { head.appendChild(document.createTextNode(' (' + tags.join(', ') + ')')); }
+                    row.appendChild(head);
+                    var parts = [];
+                    if (y.videoBytes) { parts.push(y.videos + (y.videos === 1 ? ' video, ' : ' videos, ') + size(y.videoBytes)); }
+                    if (y.playBytes) { parts.push('the record of what was watched, ' + size(y.playBytes)); }
+                    if (y.lookBytes) { parts.push('who has looked, ' + size(y.lookBytes)); }
+                    if (y.dataBytes) { parts.push('the year\'s numbers, ' + size(y.dataBytes)); }
+                    var what = document.createElement('div');
+                    what.className = 'fieldDescription';
+                    what.style.margin = '.3em 0 .7em';
+                    what.textContent = parts.join('; ') + '.';
+                    row.appendChild(what);
+                    var button = function (label, go) {
+                        var el = document.createElement('button');
+                        el.type = 'button';
+                        el.setAttribute('is', 'emby-button');
+                        el.className = 'raised emby-button';
+                        el.style.margin = '0 .6em .5em 0';
+                        var span = document.createElement('span');
+                        span.textContent = label;
+                        el.appendChild(span);
+                        el.addEventListener('click', go);
+                        row.appendChild(el);
+                    };
+                    if (y.videoBytes) {
+                        button('Delete The ' + y.year + ' Videos', function () {
+                            confirmThen('Delete the ' + y.year + ' recap videos (' + size(y.videoBytes) + ')? '
+                                + (y.showing ? 'The TV library goes away with them, and they are not made again until you press Make The Videos Now. ' : '')
+                                + 'This cannot be undone.', 'Delete The ' + y.year + ' Videos', function () { deleteYear(y.year, 'videos'); });
+                        });
+                    }
+                    button('Delete Everything For ' + y.year, function () {
+                        confirmThen('Delete everything KwickWrapped keeps for ' + y.year + ': the recap videos, the record of what members watched that year, the counts of who looked, and the year\'s numbers? '
+                            + (y.showing ? 'Members will no longer have a ' + y.year + ' Wrapped. ' : '')
+                            + (y.counting ? 'This is the year being counted now, so its count starts again from today. ' : '')
+                            + 'This cannot be undone.', 'Delete Everything For ' + y.year, function () { deleteYear(y.year, 'all'); });
+                    });
+                    box.appendChild(row);
+                });
+                var total = document.createElement('div');
+                total.style.cssText = 'border-top:1px solid rgba(128,128,128,.35);padding-top:.8em;';
+                total.textContent = 'In all: ' + size(s.bytes) + '.';
+                box.appendChild(total);
+            }
+            function loadStorage() {
+                return fetch(ApiClient.getUrl('KwickWrapped/Storage'), { headers: { Authorization: auth() }, cache: 'no-store' })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(showStorage, function () { showStorage(null); });
+            }
+            function deleteYear(year, what) {
+                var note = $('kwwStorageNote');
+                note.textContent = 'Deleting…';
+                fetch(ApiClient.getUrl('KwickWrapped/Storage/' + year) + '?what=' + what, { method: 'DELETE', headers: { Authorization: auth() } })
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (s) {
+                        note.textContent = s ? 'Deleted.' : 'Could not delete it.';
+                        if (s) { showStorage(s); }
+                        loadStatus(); loadCount(); loadViews(); loadTv();
+                    }, function () { note.textContent = 'Could not delete it: the connection failed.'; });
             }
             function wait(ms) { return new Promise(function (go) { setTimeout(go, ms); }); }
             // One file, sent in small pieces. Resolves true when it is in place.
@@ -472,7 +648,7 @@
             });
             $('kwwTvRemove').addEventListener('click', function () {
                 if (tvBusy) { return; }
-                var question = 'Remove every recap video for this year from Jellyfin? The TV library goes away with them. The files on your own computer are not touched.';
+                var question = 'Remove every recap video for this year from Jellyfin? The TV library goes away with them, and they are not made again until you press Make The Videos Now.';
                 var ask = (window.Dashboard && typeof Dashboard.confirm === 'function')
                     ? function (go) { Dashboard.confirm(question, 'Remove The Videos', go); }
                     : function (go) { go(window.confirm(question)); };
@@ -481,10 +657,19 @@
                     $('kwwTvNote').textContent = 'Removing…';
                     fetch(ApiClient.getUrl('KwickWrapped/Tv'), { method: 'DELETE', headers: { Authorization: auth() } })
                         .then(function (r) { return r.ok ? r.json() : null; })
-                        .then(function (t) { if (t) { showTv(t); } $('kwwTvNote').textContent = t ? 'Removed.' : 'Could not remove them.'; },
-                            function () { $('kwwTvNote').textContent = 'Could not remove them.'; });
+                        .then(function (t) { if (t) { showTv(t); loadStorage(); } $('kwwTvMakeNote').textContent = t ? 'Removed.' : 'Could not remove them.'; },
+                            function () { $('kwwTvMakeNote').textContent = 'Could not remove them.'; });
                 });
             });
+
+            // The address behind the QR code. An empty box means "this Jellyfin, at the address
+            // you are using now": the server cannot know what address members reach it at, so the
+            // page tells it. "none" means no QR code.
+            function ownPage() { return ApiClient.getUrl('KwickWrapped/Web/'); }
+            function pageNote() {
+                $('kwwTvPageNote').textContent = 'The last slide of each video shows a QR code a member can point a phone at to see their cards and save their picture. '
+                    + 'Leave empty to send them to this Jellyfin (' + ownPage() + '), or put in your own page. Type none for no QR code. Changing it makes the videos again.';
+            }
 
             page.addEventListener('pageshow', function () {
                 Dashboard.showLoadingMsg();
@@ -502,6 +687,16 @@
                     $('TvLibraryName').value = config.TvLibraryName || 'KwickWrapped';
                     $('TvForEveryone').checked = config.TvForEveryone !== false;
                     $('TvTell').checked = !!config.TvTell;
+                    $('TvMakeHere').checked = config.TvMakeHere !== false;
+                    var own = ownPage();
+                    $('TvPage').value = !config.TvPage || config.TvPage === own ? '' : config.TvPage;
+                    $('TvPage').placeholder = own;
+                    pageNote();
+                    if (!config.TvPage && /^https?:\/\//i.test(own) && own.length <= 213 && !/^https?:\/\/(localhost|127\.|\[::1\])/i.test(own)) {
+                        // First visit: tell the server the address members reach it at, so the QR code can be drawn.
+                        config.TvPage = own;
+                        ApiClient.updatePluginConfiguration(pluginId, config);
+                    }
                     // An empty box is a choice in all of these: it means "use the data file's".
                     $('Brand').value = config.Brand || '';
                     $('Site').value = config.Site || '';
@@ -514,8 +709,12 @@
                 loadCount();
                 loadViews();
                 loadTv();
+                loadStorage();
             });
-            page.addEventListener('pagehide', function () { if (countTimer) { clearInterval(countTimer); countTimer = null; } });
+            page.addEventListener('pagehide', function () {
+                if (countTimer) { clearInterval(countTimer); countTimer = null; }
+                if (tvTimer) { clearInterval(tvTimer); tvTimer = null; }
+            });
 
             $('KwickWrappedConfigForm').addEventListener('submit', function (e) {
                 e.preventDefault();
@@ -533,6 +732,8 @@
                     config.TvLibraryName = ($('TvLibraryName').value || 'KwickWrapped').trim();
                     config.TvForEveryone = $('TvForEveryone').checked;
                     config.TvTell = $('TvTell').checked;
+                    config.TvMakeHere = $('TvMakeHere').checked;
+                    config.TvPage = ($('TvPage').value || '').trim() || ownPage();
                     config.Brand = ($('Brand').value || '').trim();
                     config.Site = ($('Site').value || '').trim();
                     config.Discord = ($('Discord').value || '').trim();
@@ -547,7 +748,9 @@
                         $('kwwTvStatus').textContent = 'Saving…';
                         fetch(ApiClient.getUrl('KwickWrapped/Tv/Apply'), { method: 'POST', headers: { Authorization: auth() } })
                             .then(function (r) { return r.ok ? r.json() : null; })
-                            .then(function (t) { if (t) { showTv(t); } else { loadTv(); } }, loadTv);
+                            .then(function (t) { if (t) { showTv(t); } else { loadTv(); } }, loadTv)
+                            // The videos start a few seconds after a save that switches them on: look again then.
+                            .then(function () { setTimeout(function () { loadTv(); loadStorage(); }, 6000); });
                     });
                 });
                 return false;

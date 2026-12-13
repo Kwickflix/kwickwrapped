@@ -220,6 +220,119 @@ public sealed class TvStore
         return ("done", null);
     }
 
+    /// <summary>Where the video maker keeps a video while it is being made (inside the year's own folder).</summary>
+    public string MakingDir(int year) => Path.Combine(YearDir(year), ".making");
+
+    /// <summary>
+    /// What each of a year's videos was made from: file name to a fingerprint of the numbers and
+    /// the look. A video whose fingerprint no longer matches is made again. No names are in it.
+    /// </summary>
+    public Dictionary<string, string> Made(int year)
+    {
+        lock (_gate)
+        {
+            return ReadMade(year);
+        }
+    }
+
+    /// <summary>Note what one video was made from.</summary>
+    public void SetMade(int year, string name, string stamp)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                var made = ReadMade(year);
+                made[name] = stamp;
+                Directory.CreateDirectory(YearDir(year));
+                var file = Path.Combine(YearDir(year), "made.json");
+                File.WriteAllText(file + ".new", System.Text.Json.JsonSerializer.Serialize(made), new UTF8Encoding(false));
+                File.Move(file + ".new", file, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogDebug(ex, "KwickWrapped: the list of made videos could not be saved");
+            }
+        }
+    }
+
+    /// <summary>Forget what a year's videos were made from, so every one of them counts as "not made yet".</summary>
+    public void ClearMade(int year)
+    {
+        lock (_gate)
+        {
+            TryDelete(Path.Combine(YearDir(year), "made.json"));
+        }
+    }
+
+    /// <summary>How much room each year's videos take: how many videos, and the bytes of everything in the year's folder.</summary>
+    public Dictionary<int, (int Videos, long Bytes)> Sizes()
+    {
+        var sizes = new Dictionary<int, (int Videos, long Bytes)>();
+        try
+        {
+            if (!Directory.Exists(_root))
+            {
+                return sizes;
+            }
+
+            foreach (var dir in new DirectoryInfo(_root).EnumerateDirectories())
+            {
+                if (!int.TryParse(dir.Name, NumberStyles.None, CultureInfo.InvariantCulture, out var year))
+                {
+                    continue;
+                }
+
+                var videos = 0;
+                long bytes = 0;
+                foreach (var file in dir.EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    bytes += file.Length;
+                    if (file.DirectoryName == dir.FullName && file.Name.EndsWith(".mp4", StringComparison.Ordinal) && GoodName(file.Name))
+                    {
+                        videos++;
+                    }
+                }
+
+                sizes[year] = (videos, bytes);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogDebug(ex, "KwickWrapped: the TV videos could not be sized");
+        }
+
+        return sizes;
+    }
+
+    /// <summary>Remove one finished file of a year (a video of an account that is gone).</summary>
+    public void Remove(int year, string name)
+    {
+        if (GoodName(name))
+        {
+            TryDelete(Path.Combine(YearDir(year), name));
+        }
+    }
+
+    private Dictionary<string, string> ReadMade(int year)
+    {
+        try
+        {
+            var file = Path.Combine(YearDir(year), "made.json");
+            if (File.Exists(file))
+            {
+                return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file, Encoding.UTF8))
+                    ?? new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            // Unreadable: every video simply counts as "not made yet".
+        }
+
+        return new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
     /// <summary>Remove a year's videos (the library's own copy is dealt with by the TV service).</summary>
     public void Clear(int year)
     {

@@ -18,7 +18,9 @@ using Jellyfin.Plugin.KwickWrapped.Services;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller;
+using Jellyfin.Plugin.KwickWrapped.Video;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Serialization;
@@ -227,6 +229,9 @@ builder.Services.AddSingleton(DispatchProxy.Create<ISessionManager, NullStub>())
 builder.Services.AddSingleton(DispatchProxy.Create<IFileSystem, NullStub>());
 // Counting on the server asks Jellyfin what each member has played; here Jellyfin remembers nothing.
 builder.Services.AddSingleton(DispatchProxy.Create<IUserDataManager, NullStub>());
+// Making the TV videos asks Jellyfin where its ffmpeg is. Here it has none until a test names one.
+var encoder = DispatchProxy.Create<IMediaEncoder, EncoderStub>();
+builder.Services.AddSingleton(encoder);
 builder.Services.AddResponseCompression();
 builder.Services.AddControllers().AddApplicationPart(typeof(Plugin).Assembly);
 builder.Services.AddAuthentication("Test").AddScheme<AuthenticationSchemeOptions, TestAuth>("Test", null);
@@ -1148,6 +1153,234 @@ if (nameOnly is not null)
     }
 }
 
+// ---- the TV videos made on this server (1.3.0.0): the QR code, the sound, the slides, a whole
+// run with a real ffmpeg, and deleting a year. This part ends by deleting the year, so it is last.
+{
+    // The QR code. The same addresses through the Python "qrcode" library (bytes, medium error
+    // correction, one piece) gave squares with these fingerprints; "none" = too long for a code.
+    string Finger(bool[,]? g)
+    {
+        if (g is null) { return "none"; }
+        var n = g.GetLength(0);
+        var rows = Enumerable.Range(0, n).Select(r => string.Concat(Enumerable.Range(0, n).Select(c => g[r, c] ? '1' : '0')));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", rows)))).ToLowerInvariant()[..16];
+    }
+
+    const string QrBase = "https://media.example-server.tv/kwickwrapped/web/?from=tv&code=";
+    string Filled(int n)
+    {
+        var filler = string.Concat(Enumerable.Range(0, n).Select(i => "abcdefghijklmnopqrstuvwxyz"[(i * 7) % 26]));
+        return n < QrBase.Length ? (QrBase + filler)[..n] : QrBase + filler[..(n - QrBase.Length)];
+    }
+
+    var codes = new (string Text, string Want)[]
+    {
+        ("a", "e8ab680854e4019c"), ("https://ex.tv/w", "1096c729eb1237b3"), ("https://jellyfin.example.tv/KwickWrapped/Web/", "d3cbb9e3884f8c37"),
+        ("https://example.shop/wrapped.php", "8fb786d4556c35a6"), ("http://192.168.1.20:8096/KwickWrapped/Web/", "1c4419edf729f4b1"),
+        (Filled(10), "71d8c9a10fa4878e"), (Filled(30), "8671ed76780530c0"), (Filled(50), "d7f434eb4a4d828e"), (Filled(75), "7ce325d43577d753"),
+        (Filled(100), "bb0b22267297b59f"), (Filled(110), "4ae879faad1d227b"), (Filled(120), "99363a84ca43f8e2"), (Filled(125), "ce5c2ee7c451212f"),
+        (Filled(150), "7325bd2aace1f198"), (Filled(175), "14f4655d25e1419f"), (Filled(200), "77fd026327da14ef"), (Filled(213), "8cc7bdfeecf0582d"),
+        (Filled(214), "none"), ("café 映画", "2c2b738e0e2fd6c4")
+    };
+    var wrongCodes = codes.Count(c => Finger(Qr.Make(c.Text)) != c.Want);
+    var codeSizes = codes.Select(c => Qr.Make(c.Text)).Where(g => g is not null).Select(g => (g!.GetLength(0) - 17) / 4).Distinct().Count();
+    Check("videos: the QR code has the same squares as the Python qrcode library, for every size of code", wrongCodes == 0 && codeSizes == 10, $"{wrongCodes} different, {codeSizes} sizes");
+    Check("videos: no address, or one too long for a code, gives no QR code (the slide shows the logo instead)", Qr.Make("") is null && Qr.Make(null) is null && Qr.Make(Filled(400)) is null);
+
+    // The sound.
+    var bed = Path.Combine(work, "bed.wav");
+    Music.Write(bed, 12.5);
+    var wav = File.ReadAllBytes(bed);
+    var frames = (int)(12.5 * 48000);
+    int peak = 0;
+    for (var i = 44; i + 1 < wav.Length; i += 2) { peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(wav, i))); }
+    Check("videos: the sound is a 48 kHz stereo WAV of the length asked for, quiet, fading in and out",
+        wav.Length == 44 + (frames * 4) && Encoding.ASCII.GetString(wav, 0, 4) == "RIFF" && BitConverter.ToInt32(wav, 24) == 48000 && BitConverter.ToInt16(wav, 22) == 2
+        && peak > 6000 && peak <= 9831 && Math.Abs((int)BitConverter.ToInt16(wav, 44)) < 20 && Math.Abs((int)BitConverter.ToInt16(wav, wav.Length - 4)) < 20,
+        $"{wav.Length} bytes, loudest {peak}");
+
+    // The slides, drawn the way a Jellyfin server draws them (SkiaSharp), into pictures.
+    using var whole = JsonDocument.Parse(raw);
+    var community = whole.RootElement.TryGetProperty("community", out var com) && com.ValueKind == JsonValueKind.Object ? com : (JsonElement?)null;
+    var through = whole.RootElement.TryGetProperty("through", out var thr) ? thr.GetString() ?? "" : "";
+    bool Png1080(string file)
+    {
+        var b = File.ReadAllBytes(file);
+        return b.Length > 2000 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' && ((b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]) == 1920 && ((b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23]) == 1080;
+    }
+
+    try
+    {
+        using var fonts = new Fonts();
+        using var meDoc = JsonDocument.Parse(blockA!);
+        var mineCtx = new SlideContext { Year = Y, Me = meDoc.RootElement, Community = community, Through = through, Brand = "Example TV", Site = "example.tv", Page = "https://jellyfin.example.tv/KwickWrapped/Web/", Shift = -6 };
+        var mineClips = Renderer.Draw(mineCtx, fonts, Path.Combine(work, "slides-me"), out var mineSlides);
+        var allCtx = new SlideContext { Year = Y, Me = null, Community = community, Through = through, Brand = "Example TV", Site = "", Page = "", Shift = 0 };
+        var allClips = Renderer.Draw(allCtx, fonts, Path.Combine(work, "slides-all"), out var allSlides);
+        Check("videos: a member's slides are drawn as 1920x1080 pictures, opening on the banner and ending on Share",
+            mineClips.Count >= 4 && mineClips[0].Id == "banner" && mineSlides[0].Id == "intro" && mineSlides[^1].Id == "share" && mineClips.All(c => Png1080(c.Png)),
+            $"{mineClips.Count} pictures: {string.Join(",", mineSlides.Select(s => s.Id))}");
+        Check("videos: the video for everyone else is drawn too, with no member's numbers in it",
+            allClips.Count >= 4 && allSlides[0].Id == "intro" && allSlides[^1].Id == "share" && allClips.All(c => Png1080(c.Png))
+            && !allSlides.Any(s => s.Id is "hours" or "show1" or "binge" or "streak" or "rank" or "devices"),
+            string.Join(",", allSlides.Select(s => s.Id)));
+        Check("videos: the last slide carries the QR code only when there is an address for it", Slides.HasCode(mineCtx) && !Slides.HasCode(allCtx));
+        Check("videos: pictures change the way the tool's do (banner fades in, slides push left, a slide's second half fades)",
+            mineClips[0].Change is null && mineClips[1].Change == "fade" && mineClips.Skip(2).All(c => c.Change is "fade" or "smoothleft") && mineClips.Any(c => c.Change == "smoothleft"));
+    }
+    catch (Exception ex)
+    {
+        Check("videos: the slides can be drawn on this computer", false, ex.GetType().Name + ": " + ex.Message);
+    }
+
+    // Asking for videos while there is no ffmpeg says so in plain words and makes nothing.
+    async Task<JsonElement> Tv() => JsonDocument.Parse((await Send(HttpMethod.Get, "/KwickWrapped/Tv/Status", r => AsAdmin(r))).Body).RootElement.Clone();
+    async Task<JsonElement> Made(int seconds)
+    {
+        var t = await Tv();
+        for (var i = 0; i < seconds * 4 && t.GetProperty("making").GetProperty("running").GetBoolean(); i++)
+        {
+            await Task.Delay(250);
+            t = await Tv();
+        }
+
+        return t;
+    }
+
+    Plugin.Instance!.Configuration.Source = "auto";
+    var back = await Send(HttpMethod.Post, "/KwickWrapped/Data", r => AsAdmin(r), new ByteArrayContent(raw));
+    await Send(HttpMethod.Delete, "/KwickWrapped/Tv", r => AsAdmin(r));
+    Check("videos: making and storage are for administrators only",
+        (await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make")).R.StatusCode == HttpStatusCode.Unauthorized
+        && (await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+        && (await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make/Stop", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+        && (await Send(HttpMethod.Get, "/KwickWrapped/Storage")).R.StatusCode == HttpStatusCode.Unauthorized
+        && (await Send(HttpMethod.Get, "/KwickWrapped/Storage", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+        && (await Send(HttpMethod.Delete, $"/KwickWrapped/Storage/{Y}?what=all", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.Forbidden
+        && back.R.StatusCode == HttpStatusCode.OK);
+    Check("videos: deleting this year's videos is remembered, so they are not made again by themselves", Plugin.Instance.Configuration.TvSkipYear == Y);
+    ((EncoderStub)(object)encoder).Path = "";
+    await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+    var none = (await Made(20)).GetProperty("making");
+    Check("videos: with no ffmpeg on the server it says so plainly and makes nothing",
+        !none.GetProperty("tool").GetBoolean() && none.GetProperty("problem").GetString()!.Contains("ffmpeg") && none.GetProperty("lastMade").GetInt32() == 0);
+    Check("videos: pressing Make The Videos Now clears the 'deleted, do not make again' note", Plugin.Instance.Configuration.TvSkipYear == 0);
+
+    // Two accounts of the data file are accounts on this "server"; nobody else is.
+    var userKind = typeof(IUserManager).GetMethod("GetUserById", new[] { typeof(Guid) })!.ReturnType;
+    var everybody = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(userKind))!;
+    foreach (var (uid, name) in new[] { (uidA!, "bench-one"), (uidB!, "bench-two") })
+    {
+        var account = Activator.CreateInstance(userKind, name, "a", "b")!;
+        userKind.GetProperty("Id")!.SetValue(account, Guid.Parse(uid));
+        everybody.Add(account);
+    }
+
+    ((UsersStub)(object)users).All = everybody;
+    var ffmpeg = Environment.GetEnvironmentVariable("KWW_FFMPEG");
+    if (string.IsNullOrEmpty(ffmpeg) || !File.Exists(ffmpeg))
+    {
+        Console.WriteLine("SKIP  videos: no ffmpeg was found, so making real videos was not tried (put ffmpeg on the PATH, or set KWW_FFMPEG to it)");
+    }
+    else
+    {
+        ((EncoderStub)(object)encoder).Path = ffmpeg;
+        Plugin.Instance.Configuration.TvPage = "https://jellyfin.example.tv/KwickWrapped/Web/";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+        var secondAsk = await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+        var done = await Made(600);
+        var making = done.GetProperty("making");
+        Check("videos: a real run makes the video for everyone and one for each account on the server, and no more",
+            started.R.StatusCode == HttpStatusCode.OK && making.GetProperty("problem").GetString() == "" && making.GetProperty("lastMade").GetInt32() == 3
+            && making.GetProperty("lastFailed").GetInt32() == 0 && done.GetProperty("members").GetInt32() == 2 && done.GetProperty("ready").GetInt32() == 2
+            && done.GetProperty("everyone").GetBoolean() && done.GetProperty("poster").GetBoolean() && done.GetProperty("files").EnumerateObject().Count(f => f.Name.EndsWith(".mp4")) == 3,
+            $"{making.GetRawText()} in {clock.Elapsed.TotalSeconds:0} s");
+        Check("videos: asking again while they are being made is refused, not started twice", secondAsk.R.StatusCode == HttpStatusCode.BadRequest);
+        var tvDir = Path.Combine(work, "jf", "DataPath", "kwickwrapped", "tv", Y.ToString(CultureInfo.InvariantCulture));
+        var everyoneTicks = TvStore.Mp4Ticks(Path.Combine(tvDir, "everyone.mp4")) ?? 0;
+        var mineTicks = TvStore.Mp4Ticks(Path.Combine(tvDir, TvStore.FileKey(allNames.First(n => allBlocks[n] == blockA)) + ".mp4")) ?? 0;
+        Check("videos: what comes out are real videos of a sensible length, and the work folder is left empty",
+            everyoneTicks is > 200_000_000 and < 1_500_000_000 && mineTicks is > 100_000_000 and < 2_000_000_000 && !Directory.Exists(Path.Combine(tvDir, ".making")),
+            $"everyone {everyoneTicks / 10_000_000} s, a member {mineTicks / 10_000_000} s");
+        var listed = string.Join(" ", Directory.GetFiles(tvDir).Select(Path.GetFileName));
+        // (Names of six letters or more that are not themselves a word of the file names.)
+        var madeList = File.ReadAllText(Path.Combine(tvDir, "made.json"));
+        Check("videos: no account name is in a file name or in the list of what was made",
+            !listed.Contains("bench-", StringComparison.OrdinalIgnoreCase)
+            && !allNames.Any(n => n.Length >= 6 && n is not ("everyone" or "poster") && !n.All(Uri.IsHexDigit)
+                && (listed.Contains(n, StringComparison.OrdinalIgnoreCase) || madeList.Contains(n, StringComparison.OrdinalIgnoreCase))));
+
+        await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+        var second = (await Made(120)).GetProperty("making");
+        Check("videos: a second run makes nothing, because every video is up to date",
+            second.GetProperty("lastMade").GetInt32() == 0 && second.GetProperty("lastKept").GetInt32() == 3, second.GetRawText());
+
+        // A video uploaded from a PC is kept as it is, not made again over the top.
+        var memberFile = TvStore.FileKey(allNames.First(n => allBlocks[n] == blockA)) + ".mp4";
+        var before = new FileInfo(Path.Combine(tvDir, memberFile)).Length;
+        var copy = File.ReadAllBytes(Path.Combine(tvDir, "everyone.mp4"));
+        var sent = await Send(HttpMethod.Post, $"/KwickWrapped/Tv/Part?year={Y}&name={memberFile}&at=0&size={copy.Length}", r => AsAdmin(r), new ByteArrayContent(copy));
+        await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+        var third = (await Made(120)).GetProperty("making");
+        Check("videos: a video uploaded from a PC is kept, not made again over the top",
+            sent.R.StatusCode == HttpStatusCode.OK && third.GetProperty("lastMade").GetInt32() == 0 && new FileInfo(Path.Combine(tvDir, memberFile)).Length == copy.Length && copy.Length != before,
+            third.GetRawText());
+
+        // Change what the slides say: every video is out of date, and is made again.
+        Plugin.Instance.Configuration.Brand = "Bench TV";
+        await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make", r => AsAdmin(r));
+        await Task.Delay(1500);
+        var stopped = await Send(HttpMethod.Post, "/KwickWrapped/Tv/Make/Stop", r => AsAdmin(r));
+        var after = JsonDocument.Parse(stopped.Body).RootElement.GetProperty("making");
+        Check("videos: changing the name on the slides starts them being made again, and Stop stops it part way",
+            !after.GetProperty("running").GetBoolean() && after.GetProperty("problem").GetString()!.StartsWith("Stopped") && after.GetProperty("lastMade").GetInt32() < 3,
+            after.GetRawText());
+        Plugin.Instance.Configuration.Brand = "";
+    }
+
+    // Room on the server, and deleting a year.
+    var playsDir = Path.Combine(work, "jf", "DataPath", "kwickwrapped", "plays");
+    Directory.CreateDirectory(playsDir);
+    File.WriteAllText(Path.Combine(playsDir, $"plays-{Y}-03.jsonl"), new string('x', 3000) + "\n");
+    File.WriteAllText(Path.Combine(playsDir, $"past-{Y}.jsonl"), new string('x', 1000) + "\n");
+    File.WriteAllText(Path.Combine(playsDir, $"past-{Y}.json"), "{}");
+    File.WriteAllText(Path.Combine(playsDir, $"plays-{Y + 1}-01.jsonl"), new string('x', 500) + "\n");
+    JsonElement Row(JsonElement s, int year) => s.GetProperty("years").EnumerateArray().FirstOrDefault(y => y.GetProperty("year").GetInt32() == year);
+    var room = JsonDocument.Parse((await Send(HttpMethod.Get, "/KwickWrapped/Storage", r => AsAdmin(r))).Body).RootElement.Clone();
+    var thisYear = Row(room, Y);
+    Check("storage: each year's room is listed: its videos, play records and numbers",
+        thisYear.ValueKind == JsonValueKind.Object && thisYear.GetProperty("showing").GetBoolean() && thisYear.GetProperty("playFiles").GetInt32() >= 3
+        && thisYear.GetProperty("playBytes").GetInt64() > 4000 && thisYear.GetProperty("dataBytes").GetInt64() > 100
+        && Row(room, Y + 1).ValueKind == JsonValueKind.Object && room.GetProperty("bytes").GetInt64() >= thisYear.GetProperty("bytes").GetInt64(),
+        room.GetRawText().Length > 600 ? room.GetRawText()[..600] : room.GetRawText());
+    Check("storage: it holds sizes and counts only, never an account's name",
+        !allNames.Any(n => n.Length >= 6 && n is not ("upload" or "videos" or "making" or "showing" or "counting" or "videoBytes" or "playFiles" or "playBytes" or "lookBytes" or "dataBytes")
+            && room.GetRawText().Contains("\"" + n + "\"", StringComparison.OrdinalIgnoreCase)));
+    Check("storage: a year that is not a year, or no word on what to delete, deletes nothing",
+        (await Send(HttpMethod.Delete, $"/KwickWrapped/Storage/{Y}", r => AsAdmin(r))).R.StatusCode == HttpStatusCode.BadRequest
+        && (await Send(HttpMethod.Delete, $"/KwickWrapped/Storage/{Y}?what=everything", r => AsAdmin(r))).R.StatusCode == HttpStatusCode.BadRequest
+        && (await Send(HttpMethod.Delete, "/KwickWrapped/Storage/1999?what=all", r => AsAdmin(r))).R.StatusCode == HttpStatusCode.BadRequest
+        && File.Exists(Path.Combine(playsDir, $"plays-{Y}-03.jsonl")));
+
+    var noVideos = JsonDocument.Parse((await Send(HttpMethod.Delete, $"/KwickWrapped/Storage/{Y}?what=videos", r => AsAdmin(r))).Body).RootElement.Clone();
+    var stillLoaded = JsonDocument.Parse((await Send(HttpMethod.Get, "/KwickWrapped/Status", r => AsAdmin(r))).Body).RootElement.GetProperty("loaded").GetBoolean();
+    Check("storage: deleting a year's videos removes only the videos, and they are not made again by themselves",
+        Row(noVideos, Y).GetProperty("videos").GetInt32() == 0 && Row(noVideos, Y).GetProperty("videoBytes").GetInt64() == 0 && stillLoaded
+        && File.Exists(Path.Combine(playsDir, $"plays-{Y}-03.jsonl")) && Plugin.Instance.Configuration.TvSkipYear == Y
+        && !Directory.Exists(Path.Combine(work, "jf", "DataPath", "kwickwrapped", "tv", Y.ToString(CultureInfo.InvariantCulture))));
+
+    var gone = JsonDocument.Parse((await Send(HttpMethod.Delete, $"/KwickWrapped/Storage/{Y}?what=all", r => AsAdmin(r))).Body).RootElement.Clone();
+    var loadedYear = JsonDocument.Parse((await Send(HttpMethod.Get, "/KwickWrapped/Status", r => AsAdmin(r))).Body).RootElement;
+    Check("storage: deleting everything for a year removes its videos, play records, counts and numbers, and leaves other years alone",
+        Row(gone, Y).ValueKind == JsonValueKind.Undefined && Row(gone, Y + 1).ValueKind == JsonValueKind.Object
+        && !File.Exists(Path.Combine(playsDir, $"plays-{Y}-03.jsonl")) && !File.Exists(Path.Combine(playsDir, $"past-{Y}.jsonl")) && !File.Exists(Path.Combine(playsDir, $"past-{Y}.json"))
+        && File.Exists(Path.Combine(playsDir, $"plays-{Y + 1}-01.jsonl"))
+        && (!loadedYear.GetProperty("loaded").GetBoolean() || loadedYear.GetProperty("year").GetInt32() != Y)
+        && (await Send(HttpMethod.Get, "/KwickWrapped/Me", r => AsUser(r, uidA!))).R.StatusCode == HttpStatusCode.NotFound,
+        gone.GetRawText().Length > 400 ? gone.GetRawText()[..400] : gone.GetRawText());
+}
+
 await app.StopAsync();
 Console.WriteLine();
 Console.WriteLine($"{pass} passed, {fail} failed");
@@ -1233,6 +1466,30 @@ public class UsersStub : DispatchProxy
         if (m!.Name == "GetUserById" && Lookup is not null && a is { Length: 1 } && a[0] is Guid id)
         {
             return Lookup(id);
+        }
+
+        if (m.Name == "GetUsers")
+        {
+            // Every account on the server: none, unless a test lists some.
+            return All ?? Activator.CreateInstance(typeof(List<>).MakeGenericType(m.ReturnType.GetGenericArguments()[0]));
+        }
+
+        return m.ReturnType.IsValueType && m.ReturnType != typeof(void) ? Activator.CreateInstance(m.ReturnType) : null;
+    }
+
+    public object? All;
+}
+
+/// <summary>Stand-in for Jellyfin's video tool: it only knows where ffmpeg is (nowhere, until a test says).</summary>
+public class EncoderStub : DispatchProxy
+{
+    public string Path = "";
+
+    protected override object? Invoke(MethodInfo? m, object?[]? a)
+    {
+        if (m!.Name == "get_EncoderPath")
+        {
+            return Path;
         }
 
         return m.ReturnType.IsValueType && m.ReturnType != typeof(void) ? Activator.CreateInstance(m.ReturnType) : null;

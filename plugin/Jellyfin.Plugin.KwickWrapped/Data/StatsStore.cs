@@ -229,6 +229,58 @@ public sealed class StatsStore : IDisposable
         Flush();
     }
 
+    /// <summary>How much room each year's "who has looked" counts take, in bytes.</summary>
+    public Dictionary<int, long> Sizes()
+    {
+        var sizes = new Dictionary<int, long>();
+        lock (_gate)
+        {
+            try
+            {
+                if (Directory.Exists(_dir))
+                {
+                    foreach (var file in new DirectoryInfo(_dir).EnumerateFiles("stats-*.json"))
+                    {
+                        if (file.Name.Length == 15 && int.TryParse(file.Name.AsSpan(6, 4), out var year))
+                        {
+                            sizes[year] = file.Length;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogDebug(ex, "KwickWrapped: the view counts could not be sized");
+            }
+        }
+
+        return sizes;
+    }
+
+    /// <summary>Deletes a year's "who has looked" counts.</summary>
+    public void Clear(int year)
+    {
+        lock (_gate)
+        {
+            if (_year == year)
+            {
+                _accounts = new Dictionary<string, Account>(StringComparer.Ordinal);
+                _bursts.Clear();
+                _dirty = false;
+                _year = 0;
+            }
+
+            try
+            {
+                File.Delete(FileFor(year));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogWarning(ex, "KwickWrapped: a year's view counts could not be removed");
+            }
+        }
+    }
+
     private string FileFor(int year) => Path.Combine(_dir, "stats-" + year + ".json");
 
     /// <summary>Make the year in memory the one asked for, reading its file the first time. Call with the lock held.</summary>

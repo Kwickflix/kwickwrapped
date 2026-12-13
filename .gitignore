@@ -20,6 +20,8 @@ obj/
 __pycache__/
 *.pyc
 /plugin/repo/
+# A copy of SkiaSharp.dll from a Jellyfin download, to build against (see the plugin's csproj).
+/plugin/lib/
 /plugin/art/*
 !/plugin/art/kwickwrapped.png
 /tool/private_hooks.py

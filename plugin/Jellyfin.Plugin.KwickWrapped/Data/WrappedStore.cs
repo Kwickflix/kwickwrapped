@@ -39,6 +39,108 @@ public sealed class WrappedStore
     /// <summary>What the "Source" setting says: "auto", "upload" or "count". The plugin's own setting unless a test sets it.</summary>
     public Func<string> Mode { get; set; } = () => Plugin.Instance?.Configuration.Source ?? "auto";
 
+    /// <summary>Raised when a data file arrives, is worked out afresh, or is taken away (the TV videos follow it).</summary>
+    public event Action? Changed;
+
+    /// <summary>
+    /// The whole year that is loaded, for making the TV videos: the shared parts, and every
+    /// account's own part as JSON text under the name the file knows it by. Null when nothing is loaded.
+    /// </summary>
+    public WholeYear? All()
+    {
+        var d = Current();
+        return d is null ? null : new WholeYear(d.Year, d.Through, d.Community, d.ByName);
+    }
+
+    /// <summary>Which year each of the two files is for, and how big it is: "upload" and "count". Missing files are left out.</summary>
+    public List<(string Kind, int Year, long Bytes)> Files()
+    {
+        var found = new List<(string Kind, int Year, long Bytes)>();
+        lock (_gate)
+        {
+            foreach (var (kind, file) in new[] { ("upload", _uploaded), ("count", _built) })
+            {
+                try
+                {
+                    if (File.Exists(file))
+                    {
+                        found.Add((kind, YearOf(file), new FileInfo(file).Length));
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Not listed; nothing else depends on it.
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Takes away whichever of the two files is for this year. True when something was removed.</summary>
+    public bool RemoveYear(int year)
+    {
+        var removed = false;
+        lock (_gate)
+        {
+            foreach (var file in new[] { _uploaded, _built })
+            {
+                try
+                {
+                    if (File.Exists(file) && YearOf(file) == year)
+                    {
+                        File.Delete(file);
+                        removed = true;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.LogWarning(ex, "KwickWrapped: a data file could not be removed");
+                }
+            }
+
+            if (removed)
+            {
+                _loaded = null;
+                _loadedFile = string.Empty;
+            }
+        }
+
+        if (removed)
+        {
+            _log.LogInformation("KwickWrapped: the data for {Year} was removed", year);
+            Changed?.Invoke();
+        }
+
+        return removed;
+    }
+
+    /// <summary>The year a data file says it is for (0 when it cannot be told). Only the start of the file is read.</summary>
+    private static int YearOf(string file)
+    {
+        try
+        {
+            var head = new char[4096];
+            int got;
+            using (var reader = new StreamReader(file, Encoding.UTF8))
+            {
+                got = reader.ReadBlock(head, 0, head.Length);
+            }
+
+            var m = System.Text.RegularExpressions.Regex.Match(new string(head, 0, got), "\"year\"\\s*:\\s*(\\d{4})\\b");
+            if (m.Success)
+            {
+                return int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return Parse(File.ReadAllText(file, Encoding.UTF8).TrimStart('﻿')).Year;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or InvalidOperationException or FormatException)
+        {
+            return 0;
+        }
+    }
+
     /// <summary>Where the numbers members see come from right now: "upload" or "count".</summary>
     public string Source()
     {
@@ -95,6 +197,7 @@ public sealed class WrappedStore
             return "Jellyfin could not save it (is its data folder full or read-only?).";
         }
 
+        Changed?.Invoke();
         return null;
     }
 
@@ -332,6 +435,7 @@ public sealed class WrappedStore
         }
 
         _log.LogInformation("KwickWrapped: data file for {Year} saved, {Count} accounts", parsed.Year, parsed.ByName.Count);
+        Changed?.Invoke();
         return null;
     }
 
@@ -355,6 +459,7 @@ public sealed class WrappedStore
         }
 
         _log.LogInformation("KwickWrapped: the uploaded data file was removed");
+        Changed?.Invoke();
         return true;
     }
 
@@ -497,3 +602,10 @@ public sealed class WrappedStore
         public int Full { get; set; }
     }
 }
+
+/// <summary>A whole loaded year, for making the TV videos.</summary>
+/// <param name="Year">The year it is for.</param>
+/// <param name="Through">The last day the numbers cover.</param>
+/// <param name="Community">The whole server's part, as JSON text.</param>
+/// <param name="ByName">Each account's own part as JSON text, under the name the file knows it by.</param>
+public sealed record WholeYear(int Year, string? Through, string? Community, IReadOnlyDictionary<string, string> ByName);

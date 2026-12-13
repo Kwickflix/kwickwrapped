@@ -30,6 +30,10 @@ namespace Jellyfin.Plugin.KwickWrapped.Api;
 ///   POST /KwickWrapped/Tv/Part   one piece of a recap video being uploaded (administrators only)
 ///   POST /KwickWrapped/Tv/Apply  bring the TV library in line with the settings now (administrators only)
 ///   DELETE /KwickWrapped/Tv      remove this year's recap videos (administrators only)
+///   POST /KwickWrapped/Tv/Make   make the recap videos on this server now (administrators only)
+///   POST /KwickWrapped/Tv/Make/Stop  stop making them part way (administrators only)
+///   GET  /KwickWrapped/Storage   how much room each year takes on the server (administrators only)
+///   DELETE /KwickWrapped/Storage/{year}  delete a year's videos, or everything kept for it (administrators only)
 /// Jellyfin has no "sign-in required by default" rule, so every address that returns data
 /// says so itself with [Authorize].
 /// </summary>
@@ -59,9 +63,13 @@ public class KwickWrappedController : ControllerBase
     private readonly TvService _tvService;
     private readonly IServerApplicationHost _host;
     private readonly BuildService _build;
+    private readonly VideoMaker _videos;
+    private readonly PlayStore _plays;
 
-    public KwickWrappedController(WrappedStore store, StatsStore stats, IUserManager users, TvStore tv, TvService tvService, IServerApplicationHost host, BuildService build)
+    public KwickWrappedController(WrappedStore store, StatsStore stats, IUserManager users, TvStore tv, TvService tvService, IServerApplicationHost host, BuildService build, VideoMaker videos, PlayStore plays)
     {
+        _videos = videos;
+        _plays = plays;
         _store = store;
         _stats = stats;
         _users = users;
@@ -349,6 +357,12 @@ public class KwickWrappedController : ControllerBase
                 return BadRequest(new { message = problem });
             }
 
+            if (state == "done")
+            {
+                // A video made on a PC: kept as it is until the numbers it was made from change.
+                _videos.NoteUploaded(year, name!);
+            }
+
             return new JsonResult(new { state });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -375,12 +389,133 @@ public class KwickWrappedController : ControllerBase
     {
         if (_store.Year() is { } year)
         {
+            // Deleted on purpose: they are not made again until "Make The Videos Now" is pressed.
+            await _videos.StopAndWaitAsync().ConfigureAwait(false);
+            Plugin.Instance?.SetTvSkipYear(year);
             _tv.Clear(year);
         }
 
         await _tvService.SyncAsync(CancellationToken.None).ConfigureAwait(false);
         Response.Headers.CacheControl = "no-store";
         return new JsonResult(TvStatus());
+    }
+
+    /// <summary>
+    /// Make the recap videos on this server now. It carries on in the background; the page asks
+    /// Tv/Status how it is going. "again=1" makes every video afresh, even those up to date.
+    /// </summary>
+    [HttpPost("Tv/Make")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult MakeTv([FromQuery] int again)
+    {
+        if (_store.Year() is null)
+        {
+            return BadRequest(new { message = "There is no year loaded yet. Upload this year's data file, or work the year out here, first." });
+        }
+
+        // Pressing the button is the administrator saying "make them", even after deleting them.
+        Plugin.Instance?.SetTvSkipYear(0);
+        if (!_videos.Start(again == 1))
+        {
+            return BadRequest(new { message = "The videos are already being made. Give it a moment." });
+        }
+
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(TvStatus());
+    }
+
+    /// <summary>Stop making the videos part way. Those already made are kept.</summary>
+    [HttpPost("Tv/Make/Stop")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> StopMakingTv()
+    {
+        await _videos.StopAndWaitAsync().ConfigureAwait(false);
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(TvStatus());
+    }
+
+    /// <summary>
+    /// How much room KwickWrapped takes on the server, year by year: the recap videos, the play
+    /// records ("logs"), the counts of who has looked, and the year's numbers. Sizes only.
+    /// </summary>
+    [HttpGet("Storage")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public ActionResult GetStorage()
+    {
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(Storage());
+    }
+
+    /// <summary>
+    /// Delete what is kept for one year. "what=videos" removes only its recap videos; "what=all"
+    /// removes the videos, the play records, the counts of who has looked and the year's numbers.
+    /// It cannot be undone.
+    /// </summary>
+    [HttpDelete("Storage/{year:int}")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    public async Task<ActionResult> DeleteStorage([FromRoute] int year, [FromQuery] string? what)
+    {
+        if (year < 2020 || year > 2100 || what is not ("videos" or "all"))
+        {
+            return BadRequest(new { message = "Say which year, and whether to delete its videos or everything." });
+        }
+
+        var showing = _store.Year() == year;
+        if (showing)
+        {
+            // The year members are being shown: stop any making first, and do not make them again by itself.
+            await _videos.StopAndWaitAsync().ConfigureAwait(false);
+            Plugin.Instance?.SetTvSkipYear(what == "videos" ? year : 0);
+        }
+
+        _tv.Clear(year);
+        if (what == "all")
+        {
+            _plays.Clear(year, BuildService.Zone(Plugin.Instance?.Configuration, out _));
+            _stats.Clear(year);
+            _store.RemoveYear(year);
+        }
+
+        await _tvService.SyncAsync(CancellationToken.None).ConfigureAwait(false);
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(Storage());
+    }
+
+    private object Storage()
+    {
+        var videos = _tv.Sizes();
+        var plays = _plays.Sizes();
+        var looks = _stats.Sizes();
+        var data = _store.Files();
+        var showing = _store.Year() ?? 0;
+        var zone = BuildService.Zone(Plugin.Instance?.Configuration, out _);
+        var counting = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone).Year;
+        var years = new SortedSet<int>(videos.Keys.Concat(plays.Keys).Concat(looks.Keys).Concat(data.Select(d => d.Year)).Where(y => y is >= 2020 and <= 2100));
+        var rows = years.Reverse().Select(y =>
+        {
+            videos.TryGetValue(y, out var v);
+            plays.TryGetValue(y, out var p);
+            looks.TryGetValue(y, out var l);
+            var d = data.Where(x => x.Year == y).ToList();
+            var dataBytes = d.Sum(x => x.Bytes);
+            return new
+            {
+                year = y,
+                videos = v.Videos,
+                videoBytes = v.Bytes,
+                playFiles = p.Files,
+                playBytes = p.Bytes,
+                lookBytes = l,
+                dataBytes,
+                // Which numbers are kept for the year: "upload", "count", or both.
+                data = d.Select(x => x.Kind).ToArray(),
+                bytes = v.Bytes + p.Bytes + l + dataBytes,
+                // The year members are being shown, and the year plays are being counted for now.
+                showing = y == showing,
+                counting = y == counting && Plugin.Instance?.Configuration.CountPlays != false
+            };
+        }).ToList();
+        return new { years = rows, bytes = rows.Sum(x => x.bytes), making = _videos.Running };
     }
 
     private object TvStatus()
@@ -398,6 +533,25 @@ public class KwickWrappedController : ControllerBase
             }
         }
 
+        // How many videos there should be: one for each Jellyfin account that is in the numbers.
+        int members = 0, ready = 0;
+        if (year is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var user in _users.GetUsers().ToList())
+            {
+                var key = _store.KeyFor(user.Id, user.Username);
+                if (key is not null && seen.Add(key))
+                {
+                    members++;
+                    if (files.ContainsKey(TvStore.FileKey(key) + ".mp4"))
+                    {
+                        ready++;
+                    }
+                }
+            }
+        }
+
         return new
         {
             loaded = year is not null,
@@ -409,6 +563,10 @@ public class KwickWrappedController : ControllerBase
             // How many accounts in the data file there are, and how many of them have a video.
             accounts,
             with,
+            members,
+            ready,
+            // Where making the videos on this server stands.
+            making = _videos.Status(),
             bytes = files.Values.Sum(),
             partBytes = 512 * 1024,
             files

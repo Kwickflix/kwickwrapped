@@ -3,7 +3,8 @@
 The bench (plugin/TestBench) is a small real web server that runs on this computer only, for
 a few seconds, and loads the built plugin the way Jellyfin does. It checks the data store,
 the home-button page change, the plugin's web addresses, who is allowed to see what, the
-counts, the share links and the TV recap's upload door. It is NOT Jellyfin: it cannot tell
+counts, the share links, the TV recap's upload door, the recap videos the plugin makes itself
+(a few real ones, when ffmpeg is found) and deleting a year. It is NOT Jellyfin: it cannot tell
 you that Jellyfin itself loads the plugin, signs members in, shows the button on its real
 home screen or plays the TV video.
 
@@ -16,6 +17,7 @@ name.
     python test_plugin.py --sample    (use the made-up data even if you have your own)
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -56,6 +58,12 @@ def main(argv):
     try:
         harness = BENCH / "bin" / "Release" / "net10.0" / "harness.dll"
         same = same_plays(work, None if not own else data)
+        # The bench makes a few real recap videos when it can find ffmpeg (as Jellyfin's own
+        # would be found on a server): on the PATH, or wherever KWW_FFMPEG says.
+        env = dict(env or os.environ)
+        ffmpeg = env.get("KWW_FFMPEG") or shutil.which("ffmpeg")
+        if ffmpeg:
+            env["KWW_FFMPEG"] = str(Path(ffmpeg).resolve())
         done = subprocess.run([dotnet, str(harness), str(data), str(work), str(ROOT / "web")] + ([str(same)] if same else []), env=env)
         return done.returncode
     finally:

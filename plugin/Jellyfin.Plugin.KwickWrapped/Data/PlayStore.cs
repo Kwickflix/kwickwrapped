@@ -200,6 +200,102 @@ public sealed class PlayStore
         return lines;
     }
 
+    /// <summary>How much room each year's play records take: how many files and how many bytes.</summary>
+    public Dictionary<int, (int Files, long Bytes)> Sizes()
+    {
+        var sizes = new Dictionary<int, (int Files, long Bytes)>();
+        lock (_gate)
+        {
+            try
+            {
+                if (!Directory.Exists(_dir))
+                {
+                    return sizes;
+                }
+
+                foreach (var file in new DirectoryInfo(_dir).EnumerateFiles())
+                {
+                    if (YearOfFile(file.Name) is { } year)
+                    {
+                        sizes.TryGetValue(year, out var had);
+                        sizes[year] = (had.Files + 1, had.Bytes + file.Length);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogDebug(ex, "KwickWrapped: the play records could not be sized");
+            }
+        }
+
+        return sizes;
+    }
+
+    /// <summary>
+    /// Deletes a year's play records: the months written down here and what was brought in from
+    /// before the plugin was installed. Where the server's clock runs ahead of world time, the
+    /// first hours of the NEXT year sit in this year's December file, so those lines are kept.
+    /// </summary>
+    public void Clear(int year, TimeZoneInfo zone)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                if (!Directory.Exists(_dir))
+                {
+                    return;
+                }
+
+                foreach (var file in new DirectoryInfo(_dir).EnumerateFiles())
+                {
+                    if (YearOfFile(file.Name) != year)
+                    {
+                        continue;
+                    }
+
+                    if (file.Name == "plays-" + year + "-12.jsonl")
+                    {
+                        var keep = new List<string>();
+                        foreach (var line in File.ReadLines(file.FullName, Encoding.UTF8))
+                        {
+                            if (Play.FromLine(line) is { } play && TimeZoneInfo.ConvertTimeFromUtc(play.Start.ToUniversalTime(), zone).Year > year)
+                            {
+                                keep.Add(line);
+                            }
+                        }
+
+                        if (keep.Count > 0)
+                        {
+                            File.WriteAllLines(file.FullName, keep, new UTF8Encoding(false));
+                            continue;
+                        }
+                    }
+
+                    file.Delete();
+                }
+
+                _counted.Clear();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.LogWarning(ex, "KwickWrapped: a year's play records could not be removed");
+            }
+        }
+    }
+
+    /// <summary>The year a file in the plays folder belongs to: plays-YYYY-MM.jsonl, past-YYYY.jsonl, past-YYYY.json. Null for anything else.</summary>
+    private static int? YearOfFile(string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(name, @"^(?:plays-(\d{4})-\d{2}\.jsonl|past-(\d{4})\.jsonl?)$");
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        return int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, CultureInfo.InvariantCulture);
+    }
+
     private void ReadInto(string file, List<Play> plays)
     {
         lock (_gate)

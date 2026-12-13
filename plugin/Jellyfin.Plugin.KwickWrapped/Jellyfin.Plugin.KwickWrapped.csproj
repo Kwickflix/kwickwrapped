@@ -10,8 +10,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.KwickWrapped</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.KwickWrapped</AssemblyName>
-    <AssemblyVersion>1.2.2.0</AssemblyVersion>
-    <FileVersion>1.2.2.0</FileVersion>
+    <AssemblyVersion>1.3.0.0</AssemblyVersion>
+    <FileVersion>1.3.0.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -25,6 +25,20 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
+  <!-- The TV videos are drawn with SkiaSharp, which every Jellyfin server already carries (its
+       own picture code runs on it), so nothing is added to the plugin's zip. A copy of
+       SkiaSharp.dll in plugin/lib/ is used when it is there (taken from a Jellyfin 12.4
+       download; the folder is not in git), else the same version comes from NuGet. -->
+  <ItemGroup Condition="Exists('..\lib\SkiaSharp.dll')">
+    <Reference Include="SkiaSharp">
+      <HintPath>..\lib\SkiaSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('..\lib\SkiaSharp.dll')">
+    <PackageReference Include="SkiaSharp" Version="3.119.4" ExcludeAssets="runtime" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Embedded under their default names: Jellyfin.Plugin.KwickWrapped.<Folder>.<file> -->
     <EmbeddedResource Include="Configuration\configPage.html" />
@@ -33,6 +47,14 @@
     <!-- These two are copies of Tools/KwickWrapped/web/ made by tool/stage.py. Never edit them here. -->
     <EmbeddedResource Include="Web\kwickwrapped.js" />
     <EmbeddedResource Include="Web\kwickwrapped.css" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the TV videos are drawn with. Roboto is Apache License 2.0 (Video/Fonts/LICENSE-Roboto.txt). -->
+    <EmbeddedResource Include="Video\Fonts\Roboto-Black.ttf" LogicalName="kww.font.black" />
+    <EmbeddedResource Include="Video\Fonts\Roboto-Bold.ttf" LogicalName="kww.font.bold" />
+    <EmbeddedResource Include="Video\Fonts\Roboto-Medium.ttf" LogicalName="kww.font.medium" />
+    <EmbeddedResource Include="Video\banner.jpg" LogicalName="kww.banner" />
   </ItemGroup>
 
 </Project>

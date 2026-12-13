@@ -17,7 +17,7 @@ namespace Jellyfin.Plugin.KwickWrapped;
 public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     /// <summary>The version put on script and style addresses so browsers fetch fresh copies after an update.</summary>
-    public const string AssetVersion = "1.2.2";
+    public const string AssetVersion = "1.3.0";
 
     public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
         : base(applicationPaths, xmlSerializer)
@@ -64,6 +64,22 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             if (!Configuration.ShopLinked)
             {
                 Configuration.ShopLinked = true;
+                SaveConfiguration();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Note which year's videos the administrator deleted (0 = none), so they are not made again
+    /// by themselves. Saved quietly: nothing else is told the settings changed.
+    /// </summary>
+    public void SetTvSkipYear(int year)
+    {
+        lock (_keyGate)
+        {
+            if (Configuration.TvSkipYear != year)
+            {
+                Configuration.TvSkipYear = year;
                 SaveConfiguration();
             }
         }

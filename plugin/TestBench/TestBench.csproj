@@ -24,4 +24,18 @@
     </Reference>
   </ItemGroup>
 
+  <!-- The bench draws the TV video's slides, so it needs SkiaSharp the way a Jellyfin server has it:
+       the copy in plugin/lib/ when it is there (see the plugin's csproj), else from NuGet. -->
+  <ItemGroup Condition="Exists('..\lib\SkiaSharp.dll')">
+    <Reference Include="SkiaSharp">
+      <HintPath>..\lib\SkiaSharp.dll</HintPath>
+    </Reference>
+    <None Include="..\lib\libSkiaSharp.dll" Link="libSkiaSharp.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\lib\libSkiaSharp.dll')" />
+    <None Include="..\lib\libSkiaSharp.so" Link="libSkiaSharp.so" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\lib\libSkiaSharp.so')" />
+  </ItemGroup>
+  <ItemGroup Condition="!Exists('..\lib\SkiaSharp.dll')">
+    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
+  </ItemGroup>
+
 </Project>

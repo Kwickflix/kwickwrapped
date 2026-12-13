@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.3.0.0",
+        "changelog": "The server now makes the TV recap videos itself: tick Show It On TVs and every member's video is made in the background with Jellyfin's own video tool and kept up to date, with nothing to upload (videos made on a PC can still be uploaded). New Room On The Server section: see how much each year takes and delete a year's videos, or everything kept for that year. The home-screen button opens the Wrapped over a blurred Jellyfin instead of leaving it. The plugin's page shows which data file is uploaded and warns when it is for an older year.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Kwickflix/kwickwrapped/releases/download/v1.3.0.0/kwickwrapped_1.3.0.0.zip",
+        "checksum": "d21b171cd55c0d1658980d7e4816c957",
+        "timestamp": "2026-12-13T06:22:41Z"
+      },
+      {
         "version": "1.2.2.0",
         "changelog": "The plugin's page now says who made it, with a link to the Kwickflix store. Nothing else changes: no new settings, and nothing members see is different.",
         "targetAbi": "12.4.0.0",
