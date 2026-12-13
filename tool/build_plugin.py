@@ -81,6 +81,8 @@ CHANGELOG = {
                "year. The months before it starts are now filled in from Jellyfin's own memory of what "
                "each member last played, instead of being left out. Press Look At The Past Again on the "
                "plugin's page to have it done. Tested against a record written by Playback Reporting itself.",
+    "1.2.2.0": "The plugin's page now says who made it, with a link to the Kwickflix store. Nothing else "
+               "changes: no new settings, and nothing members see is different.",
 }
 PACKAGE = {
     "guid": GUID,

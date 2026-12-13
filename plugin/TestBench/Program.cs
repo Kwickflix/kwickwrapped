@@ -192,6 +192,15 @@ Check("plugin: lists its settings page", plugin.GetPages().Any(pg => typeof(Plug
         && madeBy.Groups[1].Value.Contains("rel=\"noopener noreferrer\""), madeBy.Value);
 }
 
+// Which year a Wrapped is for: the calendar year, except that January still belongs to the year
+// that just ended. The settings page, Work It Out Now and the nightly task all go by this.
+Check("year: January still belongs to the year that just ended, and February starts the new one",
+    BuildService.SeasonYear(new DateTime(2026, 12, 31, 23, 59, 0)) == 2026
+    && BuildService.SeasonYear(new DateTime(2027, 1, 1, 0, 0, 0)) == 2026
+    && BuildService.SeasonYear(new DateTime(2027, 1, 31, 23, 59, 0)) == 2026
+    && BuildService.SeasonYear(new DateTime(2027, 2, 1, 0, 0, 0)) == 2027
+    && BuildService.SeasonYear(new DateTime(2027, 11, 30, 12, 0, 0)) == 2027);
+
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = work, EnvironmentName = "Production" });
 builder.WebHost.UseUrls("http://127.0.0.1:0");
 builder.Logging.ClearProviders();

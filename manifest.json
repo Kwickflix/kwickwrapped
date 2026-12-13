@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "1.2.2.0",
+        "changelog": "The plugin's page now says who made it, with a link to the Kwickflix store. Nothing else changes: no new settings, and nothing members see is different.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Kwickflix/kwickwrapped/releases/download/v1.2.2.0/kwickwrapped_1.2.2.0.zip",
+        "checksum": "a35b963d77723d07f907152dd196ae6e",
+        "timestamp": "2026-12-13T05:02:45Z"
+      },
+      {
         "version": "1.2.1.0",
         "changelog": "A fuller first year for servers that run Playback Reporting. That plugin keeps only three months unless told otherwise, so its record usually starts part-way through the year. The months before it starts are now filled in from Jellyfin's own memory of what each member last played, instead of being left out. Press Look At The Past Again on the plugin's page to have it done. Tested against a record written by Playback Reporting itself.",
         "targetAbi": "12.4.0.0",
