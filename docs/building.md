@@ -25,3 +25,13 @@ You only need this if you change the plugin's code or the cards.
 
 Raise the version in the plugin's `.csproj` (both lines) for every change
 you publish, or Jellyfin will not see it as an update.
+
+## Licences
+
+KwickWrapped is GPL-3.0, see [LICENSE](../LICENSE). The recap videos use the
+Roboto typeface, which the plugin carries inside it. Roboto is under the
+Apache License 2.0; its licence is in
+`plugin/Jellyfin.Plugin.KwickWrapped/Video/Fonts/LICENSE-Roboto.txt`.
+
+KwickWrapped is not part of, or endorsed by, Jellyfin, Tracearr or the
+Playback Reporting plugin.
